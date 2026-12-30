@@ -62,7 +62,7 @@ protected:
         fillColor(grey); fontSize(8.f); textLetterSpacing(0.5f); text(178, 17.5f, "Limiter estéreo", nullptr);
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
         text(384, 17.5f, "Nível de saída", nullptr);
-        text(529, 34, "Drive dB", nullptr); text(595, 34, "Satur. %", nullptr);
+        text(529, 34, "Input dB", nullptr); text(595, 34, "Satur. %", nullptr);
         text(716, 17.5f, "Redução de ganho", nullptr); text(888, 17.5f, "Saturação criada %", nullptr);
 
         // letras acesas: escalas entre as barras
@@ -77,8 +77,8 @@ protected:
         { const float on = std::min(1.f, st.peak); fillColor(Color(1.f - 0.80f * on, 0.50f - 0.48f * on, 0.38f - 0.38f * on)); text(460, 60.5f, "PEAK", nullptr); }
 
         // serigrafia no metal, com os colchetes do deck
-        fillColor(print); fontSize(11.f); textLetterSpacing(0.8f); text(240, 151, "Drive", nullptr);
-        bracket(48, 432, 240, 28, 151, 6);
+        fillColor(print); fontSize(11.f); textLetterSpacing(0.8f); text(240, 151, "Limiter Input", nullptr);
+        bracket(48, 432, 240, 58, 151, 6);
         fontSize(10.f); textLetterSpacing(0.5f); textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
         text(507, 140, "Limiter", nullptr); text(702, 140, "Saturação", nullptr); text(863, 140, "Transformador", nullptr);
         text(507, 230, "Saturação", nullptr); { Color c = print; if (sat <= 0) c.alpha = 0.45f; fillColor(c); } text(746, 230, "Mordida", nullptr);

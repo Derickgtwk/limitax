@@ -1,6 +1,6 @@
-# Portadora 0.16
+# Portadora 0.17
 
-Limiter de rádio em banda larga, com um único fader (Drive, 0 a 24 dB) e teto fixo em -1 dBTP.
+Limiter de rádio em banda larga, com um único fader (Limiter Input, 0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
 
 ![Painel do Portadora](docs/interface.png)
@@ -26,13 +26,13 @@ No macOS o build ainda não foi testado.
 Use como último plugin do master. Shift+arrastar dá ajuste fino; duplo clique volta a 0.
 O painel é inspirado nos tape decks do começo dos anos 80. No display, as barras Left e Right mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo, com o zero à direita e a barra descendo para a esquerda; Peak acende quando um pico pede redução nova. O medidor sobe na hora, cai 20 dB em 0,5 s, na faixa dos decks Sony e Technics da época. Um segmento mais brilhante marca o máximo de cada barra e fica parado até você clicar no display.
 
-O Drive é o fader horizontal embaixo do display, como o nível de entrada de um tape deck. Duplo clique volta a zero e Shift dá ajuste fino. As teclas verdes acesas são os modos ligados.
+O Limiter Input (antes chamado Drive) é o fader horizontal embaixo do display, como o nível de entrada de um tape deck. Duplo clique volta a zero e Shift dá ajuste fino. As teclas verdes acesas são os modos ligados.
 
 As barras L e R de saturação mostram a saturação criada em cada canal, e o número mostra a do canal mais alto: quanto da energia do som não existia na entrada (harmônicos e intermodulação da saturação e dos transformadores), em escala logarítmica de 0,1 a 30%. Ganho e equalização são descontados. Num tom puro de 1 kHz ela coincide com a distorção harmônica total medida por FFT (`test/meter.py`). Não mede a distorção causada pela redução de ganho do limiter.
 
 ### Saturação
 
-Controle de 0 a 100%, antes do limiter, com dois tipos. Em 0 (Off) o som é idêntico, amostra a amostra, ao da 0.4. Duplo clique desliga. O fader Drive vem depois, então não muda a saturação. São algoritmos (`dsp/ColorEngine.hpp`), não emulação componente a componente, e rodam em 8x.
+Controle de 0 a 100%, antes do limiter, com dois tipos. Em 0 (Off) o som é idêntico, amostra a amostra, ao da 0.4. Duplo clique desliga. O fader Limiter Input vem depois, então não muda a saturação. São algoritmos (`dsp/ColorEngine.hpp`), não emulação componente a componente, e rodam em 8x.
 
 - **RCA:** o som do BA-2A (RCA 1620), para o sinal inteiro. A **Mordida** vai de 0% (redesenho em JFET, macio) a 100% (válvula, que morde quando forçada).
 - **Além** (padrão): cinco regiões do espectro criam os próprios harmônicos, e só o que foi criado é somado ao som direto. O ponto de operação acompanha o nível. A parte que só repete a entrada é retirada por correlação, e os tons de diferença abaixo de cada região são filtrados. Mais 3º no grave, 2º nos médios, menos cor no agudo.
@@ -108,19 +108,21 @@ Fontes: manual do RCA BA-2A; fórum GroupDIY sobre o BA-2A (o transformador satu
 
 ## Como funciona
 
-1. **Ganho principal** (estéreo ligado, 5 ms de lookahead, mede o pico entre amostras). Quatro filtros no detector só medem *qual região causou o pico*. A redução que falta é repartida entre quatro memórias, cada uma com sua retenção e seu release. A soma das memórias é o ganho único.
+1. **Ganho principal** (estéreo ligado, 12 ms de lookahead, mede o pico entre amostras). Quatro filtros no detector só medem *qual região causou o pico*. A redução que falta é repartida entre quatro memórias, cada uma com sua retenção e seu release. A soma das memórias é o ganho único.
 
    | região | retenção | release |
    |---|---|---|
-   | até 120 Hz | 25 ms | 220 ms |
-   | 120 a 500 Hz | 10 ms | 130 ms |
-   | 500 Hz a 3 kHz | 4 ms | 70 ms |
-   | acima de 3 kHz | 2 ms | 35 ms |
+   | até 120 Hz | 25 ms | 77 ms |
+   | 120 a 500 Hz | 10 ms | 45 ms |
+   | 500 Hz a 3 kHz | 4 ms | 25 ms |
+   | acima de 3 kHz | 2 ms | 12 ms |
 
-   Redução sustentada migra (400 ms) para uma plataforma que solta em 1,5 s. Transiente isolado solta rápido; trecho denso solta devagar.
-   A redução necessária é mantida até o pico passar e entra inteira nos 5 ms anteriores a ele, numa curva suave. Por isso nada passa do teto e **não há clipper em nenhum dos modos**.
+   Redução sustentada migra (800 ms) para uma plataforma que solta em 1,5 s. Transiente isolado solta rápido; trecho denso solta devagar.
+   A redução necessária é mantida até o pico passar e entra inteira nos 12 ms anteriores a ele, numa curva suave. Por isso nada passa do teto e **não há clipper em nenhum dos modos**.
 2. **Aplicação do ganho.** No simétrico, é só uma multiplicação. No assimétrico, a parte que diferencia os semiciclos é calculada em 4x.
 3. **Segurança de pico real** (por canal, 1,5 ms de lookahead).
+
+A 0.17 trocou os tempos para ficar mais transparente. Com o mesmo volume final, em quatro músicas, a sujeira por movimento rápido do ganho caiu cerca de 1 dB, e a oscilação lenta (bombeamento), cerca de 10%. Depois de um pico isolado de 5 ms, o ganho volta a menos de 1 dB em 0,11 s; na 0.16 levava 1,3 s.
 
 ### Modo assimétrico
 
@@ -130,14 +132,14 @@ Cada semiciclo tem detector, quatro memórias, plataforma e segurança de pico p
 - **DC:** só a parte assimétrica passa por um corte de 4 Hz. O resto do sinal não é filtrado.
 - **Diferença até 0,1 dB** entre os lados é igualada, para um sinal simétrico não ganhar harmônicos pares.
 
-| material (+8 dB de drive) | volume a mais que no simétrico |
+| material (+8 dB de drive, medido antes da 0.17) | volume a mais que no simétrico |
 |---|---|
 | três faixas já masterizadas | 0,2 a 0,7 LU |
 | órgão com fuzz sintético, pico negativo a 30% do positivo | 2,1 LU (3,4 LU a +12 dB) |
 
 O preço é distorção, sobretudo de harmônicos pares. Com o mesmo volume, as três faixas ficaram 4 a 14 dB piores que no simétrico, e o órgão 21 dB. Essa distorção vem de tratar os dois lados da onda de forma diferente, não de corte.
 
-Latência em 48 kHz: 408 amostras (8,5 ms), informada ao host.
+Latência em 48 kHz: 744 amostras (15,5 ms), informada ao host.
 
 ## De onde veio cada ideia
 
@@ -156,7 +158,7 @@ Latência em 48 kHz: 408 amostras (8,5 ms), informada ao host.
 ## Limites conhecidos
 
 - Sem clipper, sobra menos volume: com o mesmo Drive, três faixas já masterizadas saíram 0,4 a 1,4 LU mais baixas que na versão 0.3.
-- Banda larga: um grave forte ainda abaixa os médios. No teste de bumbo com tom de 1,5 kHz, a variação foi 4,5 dB contra 6,3 dB de um limiter comum.
+- Banda larga: um grave forte ainda abaixa os médios. No teste de bumbo com tom de 1,5 kHz, a variação foi 5,8 dB (4,5 dB na 0.16) contra 6,3 dB de um limiter comum.
 - Depois de grave ou trecho longo e muito limitado, a volta completa leva mais de 2 s.
 - Ruído branco extremo (+18 dB de drive) chegou a -0,89 dBTP, 0,11 dB acima do teto. No assimétrico, -0,85 dBTP, e -0,75 dBTP com a saturação em 100%.
 - Sinal extremo com formato que só cabe no teto deslocado (onda quadrada de 30% a +18 dB) mantém cerca de 3% de DC no modo assimétrico.

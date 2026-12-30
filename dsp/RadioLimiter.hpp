@@ -20,11 +20,11 @@ struct Params {
     // Faixas usadas SO para medir o que causou o pico. O audio nunca e dividido.
     double split_hz[3] = {120.0, 500.0, 3000.0};
     double hold_ms[kBands] = {25.0, 10.0, 4.0, 2.0};
-    double release_ms[kBands] = {220.0, 130.0, 70.0, 35.0};
-    double platform_charge_ms = 400.0; // reducao sustentada vira "plataforma"
+    double release_ms[kBands] = {77.0, 45.0, 25.0, 12.0};
+    double platform_charge_ms = 800.0; // reducao sustentada vira "plataforma"
     double platform_release_ms = 1500.0;
     double platform_hold_ms = 25.0;
-    double look1_ms = 5.0;             // a reducao entra inteira nesse tempo, antes do pico
+    double look1_ms = 12.0;            // a reducao entra inteira nesse tempo, antes do pico
     double look3_ms = 1.5, hold3_ms = 10.0;
     // Modo assimetrico: largura da zona em que as duas metades conduzem juntas (1.0 = teto).
     double overlap = 0.5;

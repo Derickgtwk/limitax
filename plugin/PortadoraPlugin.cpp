@@ -10,13 +10,13 @@ protected:
     const char* getDescription() const override { return "Limiter de radio em banda larga, um fader."; }
     const char* getMaker() const override { return "derick"; }
     const char* getLicense() const override { return ""; }
-    uint32_t getVersion() const override { return d_version(0, 16, 0); }
+    uint32_t getVersion() const override { return d_version(0, 17, 0); }
 
     void initAudioPort(bool input, uint32_t index, AudioPort& port) override { port.groupId = kPortGroupStereo; Plugin::initAudioPort(input, index, port); }
     void initParameter(uint32_t i, Parameter& p) override {
         p.unit = "dB"; p.ranges.min = 0; p.ranges.def = 0; p.ranges.max = 24;
         switch (i) {
-        case kDrive: p.hints = kParameterIsAutomatable; p.name = "Drive"; p.symbol = "drive"; break;
+        case kDrive: p.hints = kParameterIsAutomatable; p.name = "Limiter Input"; p.symbol = "drive"; break;
         case kGain:  p.hints = kParameterIsOutput; p.name = "Gain Reduction"; p.symbol = "gr"; break;
         case kPeaks: p.hints = kParameterIsOutput; p.name = "Peak Reduction"; p.symbol = "peaks"; break;
         case kOutL: case kOutR:

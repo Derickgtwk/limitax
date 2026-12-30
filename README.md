@@ -1,4 +1,4 @@
-# Portadora 0.4
+# Portadora 0.8
 
 Limiter de rádio em banda larga, com um único fader (Drive, 0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -25,6 +25,50 @@ No macOS o build ainda não foi testado.
 
 Use como último plugin do master. Shift+arrastar dá ajuste fino; duplo clique volta a 0.
 No display, as barras L e R mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo; Peak acende quando um pico pede redução nova.
+
+### Saturação
+
+Controle de 0 a 100%, antes do limiter, com dois tipos. Em 0 (Off) o som é idêntico, amostra a amostra, ao da 0.4. Duplo clique desliga. O fader Drive vem depois, então não muda a saturação. São algoritmos (`dsp/ColorEngine.hpp`), não emulação componente a componente, e rodam em 8x.
+
+- **RCA:** o som do BA-2A (RCA 1620), para o sinal inteiro. A **Mordida** vai de 0% (redesenho em JFET, macio) a 100% (válvula, que morde quando forçada) e só atua neste tipo.
+- **Além** (padrão): cinco regiões do espectro criam os próprios harmônicos, e só o que foi criado é somado ao som direto. O ponto de operação acompanha o nível. A parte que só repete a entrada é retirada por correlação, e os tons de diferença abaixo de cada região são filtrados. Mais 3º no grave, 2º nos médios, menos cor no agudo.
+
+| 50% de controle | RCA, Mordida 0 | Além |
+|---|---|---|
+| intermodulação, grave + médio | -27 dB | -73 dB |
+| intermodulação, mistura de cinco notas | -25 dB | -38 dB |
+
+#### Como o RCA funciona
+
+Cada extremo é um estágio com quatro peças: grade que conduz nos picos, acoplamento que essa corrente carrega (desloca o ponto de trabalho em dezenas de ms), curva de placa `softplus^γ` e a carga indutiva do transformador de saída, com a realimentação da placa. Os dois extremos têm a mesma estrutura e parâmetros diferentes; a Mordida mistura as saídas.
+
+O que separa a válvula do JFET é sobretudo a memória. Em +6 dB, quando o som entra, o 3º harmônico da válvula fica 8 dB acima do 2º. Em 260 ms o ponto de trabalho se desloca, o 2º volta e os dois quase empatam. O JFET quase não muda com o tempo.
+
+O controle vai de -24 a +12 dB. Em 50%, 0 dBFS equivale a 50 mV de pico na entrada do circuito, com o ganho no máximo.
+
+#### Erro contra os circuitos simulados
+
+Diferença entre o plugin e o ngspice, em dB, de -24 a +12 dB (médio quadrático / máximo). O 3º só conta acima de -60 dB.
+
+| tom | JFET, 2º | JFET, 3º | válvula, 2º | válvula, 3º |
+|---|---|---|---|---|
+| 50 Hz | 0,8 / 1,5 | 0,6 / 1,0 | 2,2 / 4,2 | 2,1 / 3,4 |
+| 200 Hz | 0,4 / 0,9 | 0,5 / 0,8 | 0,7 / 1,5 | 0,5 / 0,8 |
+| 1 kHz | 0,4 / 0,9 | 0,5 / 0,7 | 0,7 / 1,2 | 0,7 / 1,0 |
+| 5 kHz | 0,6 / 1,6 | 0,7 / 1,1 | 0,6 / 1,3 | 0,4 / 0,7 |
+
+Os tons de 5 kHz e o par 60 Hz + 1 kHz não entraram no ajuste. No par, as bandas laterais ficam a até 1 dB no JFET e 3 dB na válvula. A válvula em 50 Hz erra mais em parte de propósito: o circuito simulado perde cerca de 2 dB ali, por indutâncias que são estimativas, e o algoritmo devolve esse grave.
+
+Limites da referência:
+
+- O ajuste é contra **modelos**, não contra um BA-2A medido. O modelo da 1620 foi conferido com a folha de dados só em 250 V/-8 V, e a primeira válvula trabalha longe disso.
+- A corrente de grade usa uma fórmula genérica. A mordida depende dela. Dividir ou dobrar a constante mudou 2º e 3º em até 0,5 dB.
+- O manual da RCA dá R-3 de 82 k e C-8 de 270 pF; a simulação usou 120 k e 330 pF. A diferença foi de cerca de 1 dB.
+- Os transformadores são ideais: não há saturação do ferro.
+
+As simulações não estão neste repositório. Os valores de referência estão em `test/ref_rca.json`.
+
+Fontes: manual do RCA BA-2A; Fernández-Cid et al., "Multiband Waveshaping Distortion", DAFx 1999 (dividir antes de distorcer); Geddes e Lee, AES 2003 (THD e IMD não preveem o julgamento do ouvinte, então os números acima não provam qual soa melhor); manual do Empirical Labs FATSO (2º como harmônico mais consonante, harmônicos no grave).
 
 ## Como funciona
 
@@ -57,7 +101,7 @@ Cada semiciclo tem detector, quatro memórias, plataforma e segurança de pico p
 
 O preço é distorção, sobretudo de harmônicos pares. Com o mesmo volume, as três faixas ficaram 4 a 14 dB piores que no simétrico, e o órgão 21 dB. Essa distorção vem de tratar os dois lados da onda de forma diferente, não de corte.
 
-Latência em 48 kHz: 376 amostras (7,8 ms), informada ao host.
+Latência em 48 kHz: 408 amostras (8,5 ms), informada ao host.
 
 ## De onde veio cada ideia
 
@@ -78,7 +122,7 @@ Latência em 48 kHz: 376 amostras (7,8 ms), informada ao host.
 - Sem clipper, sobra menos volume: com o mesmo Drive, três faixas já masterizadas saíram 0,4 a 1,4 LU mais baixas que na versão 0.3.
 - Banda larga: um grave forte ainda abaixa os médios. No teste de bumbo com tom de 1,5 kHz, a variação foi 4,5 dB contra 6,3 dB de um limiter comum.
 - Depois de grave ou trecho longo e muito limitado, a volta completa leva mais de 2 s.
-- Ruído branco extremo (+18 dB de drive) chegou a -0,89 dBTP, 0,11 dB acima do teto. No assimétrico, -0,85 dBTP.
+- Ruído branco extremo (+18 dB de drive) chegou a -0,89 dBTP, 0,11 dB acima do teto. No assimétrico, -0,85 dBTP, e -0,75 dBTP com a saturação em 100%.
 - Sinal extremo com formato que só cabe no teto deslocado (onda quadrada de 30% a +18 dB) mantém cerca de 3% de DC no modo assimétrico.
 
 - A janela foi testada só no Linux. No Windows emulado (Wine) o áudio passou no pluginval, mas a janela travou, assim como a de um exemplo do DPF.
@@ -90,6 +134,7 @@ Latência em 48 kHz: 376 amostras (7,8 ms), informada ao host.
     ./build_test.sh                      # precisa de numpy e scipy
     python3 test/check.py                # modo simétrico: pico real, THD, latência, blocos, NaN
     python3 test/asym.py                 # modo assimétrico
+    python3 test/color.py                # saturação RCA e Além
     python3 test/host.py bin/Portadora.vst3   # plugin pronto contra o núcleo (pedalboard)
     python3 test/crackle.py              # estalos em 808, bumbo, órgão e piano elétrico
     python3 test/crackle_music.py pasta/ 3    # estalos em música, no mesmo volume
@@ -98,6 +143,8 @@ Latência em 48 kHz: 376 amostras (7,8 ms), informada ao host.
 ## Estrutura
 
 - `dsp/RadioLimiter.hpp`: o limiter inteiro, sem dependências.
+- `dsp/ColorEngine.hpp`: os dois algoritmos de saturação.
+- `dsp/Saturator.hpp`: 8x em volta deles, e a ordem saturação, limiter.
 - `plugin/`: casca do plugin e interface.
 - `plugin/PanelShader.hpp`: metal, vidro e luz do painel. O brilho é um bloom gaussiano calculado por fórmula, em luz linear, com exposição no fim.
 - `plugin/font/`: fonte Michroma, licença SIL OFL 1.1.

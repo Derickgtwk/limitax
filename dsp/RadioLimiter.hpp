@@ -72,22 +72,23 @@ inline double dot(const double* a, const double* b, int n) {
 }
 
 constexpr int kOS = 4, kPhaseTaps = 32; // atraso de cada sentido: 16 amostras na taxa base
-struct OsCoefs {
-    std::vector<double> up[kOS], down;
+template <int OS> struct OsCoefsT {
+    std::vector<double> up[OS], down;
     void prepare(double sr) {
-        const int taps = kOS * kPhaseTaps + 1; // impar: atraso inteiro
+        const int taps = OS * kPhaseTaps + 1; // impar: atraso inteiro
         // Subida: corte em Nyquist, para o detector de pico real enxergar toda a banda.
         // Descida: corta o que a curva assimetrica cria acima da faixa audivel, contra aliasing.
-        auto h = kaiserLowpass(taps, 0.5 / kOS, 6.0);
-        for (int ph = 0; ph < kOS; ++ph) {
+        auto h = kaiserLowpass(taps, 0.5 / OS, 6.0);
+        for (int ph = 0; ph < OS; ++ph) {
             up[ph].assign(kPhaseTaps + 1, 0.0);
             double sum = 0;
-            for (int i = 0; i * kOS + ph < taps; ++i) { up[ph][i] = h[i * kOS + ph]; sum += up[ph][i]; }
+            for (int i = 0; i * OS + ph < taps; ++i) { up[ph][i] = h[i * OS + ph]; sum += up[ph][i]; }
             for (auto& v : up[ph]) v /= sum; // ganho DC exato em todas as fases
         }
-        down = kaiserLowpass(taps, std::min(0.47, 22500.0 / sr) / kOS, 7.0);
+        down = kaiserLowpass(taps, std::min(0.47, 22500.0 / sr) / OS, 7.0);
     }
 };
+using OsCoefs = OsCoefsT<kOS>;
 
 // Suavizacao FIR (duas medias moveis) em ponto fixo: soma exata, sem deriva.
 class Smoother {

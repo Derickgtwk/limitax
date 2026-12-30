@@ -1,0 +1,110 @@
+// Saturacao em 8x, antes do limiter. Em 0 o sinal passa intacto, apenas atrasado.
+#pragma once
+#include "RadioLimiter.hpp"
+#include "ColorEngine.hpp"
+
+namespace radiolim {
+
+constexpr int kSatOS = 8; // o extremo do curso cria harmonicos demais para 4x
+
+enum Kind { kRca = 0, kBeyond = 1 };
+
+class Saturator {
+public:
+    ColorEngine color;
+    void prepare(double sampleRate) {
+        sr = sampleRate; os.prepare(sr); aSmooth = onePole(20.0, sr);
+        for (auto& c : ch) {
+            c.dry.prepare(kPhaseTaps); c.up.prepare(kPhaseTaps + 1); c.down.prepare(kSatOS * kPhaseTaps + 1);
+            c.flush = 0;
+        }
+        color.prepare(sr * kSatOS, sr); kind = kindTarget;
+        amount = target; mix = target > 0 ? 1.0 : 0.0; running = false;
+    }
+    static constexpr int latency() { return kPhaseTaps; }
+    void setAmount(double a) { target = std::clamp(a, 0.0, 1.0); }
+
+    void setBite(double b) { biteTarget = std::clamp(b, 0.0, 1.0); } // 0 = JFET, 1 = valvula (so no modo RCA)
+    void setKind(int k) { kindTarget = std::clamp(k, 0, 1); }
+
+    // in e out podem ser o mesmo buffer
+    void process(const float* const* in, float* const* out, int n) {
+        for (int i = 0; i < n; ++i) {
+            const double mixTo = target > 0 && kind == kindTarget ? 1.0 : 0.0; // trocar de tipo passa pelo som limpo
+            mix += aSmooth * (mixTo - mix); if (std::fabs(mix - mixTo) < 1e-5) mix = mixTo;
+            if (target > 0) { amount += aSmooth * (target - amount); if (std::fabs(amount - target) < 1e-6) amount = target; }
+            if (mix == 0) kind = kindTarget;
+            const bool on = mix > 0;
+            if (on && !running) { color.reset(); lastAmount = -1; amount = target; bite = biteTarget; color.setBite(bite); }
+            running = on;
+            if (on && bite != biteTarget) { bite += aSmooth * (biteTarget - bite); if (std::fabs(bite - biteTarget) < 1e-6) bite = biteTarget; color.setBite(bite); lastAmount = -1; }
+            if (on && amount != lastAmount) update();
+            if (on && kind == kBeyond) color.control();
+            for (int c = 0; c < 2; ++c) {
+                // fora de +18 dBFS nao e musica: o limite so protege o modelo contra valores absurdos
+                const double v = in[c][i], x = std::isfinite(v) ? std::clamp(v, -8.0, 8.0) : 0.0;
+                out[c][i] = tick(ch[c], c, v, x, on);
+            }
+        }
+    }
+
+private:
+    struct Channel {
+        Delay dry; History up, down; int flush = 0;
+    };
+    void update() {
+        color.setAmount(amount); lastAmount = amount;
+        colorGain = std::pow(10.0, makeupDb(kind, amount, bite) / 20.0);
+    }
+    // Volume que a compressao tira, medio em musica com pico em 0 e em -6 dBFS.
+    static double makeupDb(int kind, double a, double bite) {
+        const double h = std::max(0.0, 2 * a - 1); return kind == kRca ? (0.45 + 0.95 * bite) * h * h : 0;
+    }
+    float tick(Channel& c, int n, double raw, double x, bool on) {
+        const double dry = c.dry.push(raw);
+        c.up.push(x);
+        if (on) c.flush = kSatOS * kPhaseTaps + 8;
+        if (c.flush == 0) return (float)dry;
+        --c.flush;
+        // So a diferenca entre saturado e limpo passa pelo filtro de volta: o sinal limpo nao e filtrado.
+        double r = 0;
+        for (int ph = 0; ph < kSatOS; ++ph) {
+            double d = 0;
+            if (on) {
+                const double u = dot(os.up[ph].data(), c.up.data(), kPhaseTaps + 1);
+                d = mix * (colorGain * (u + (kind == kRca ? color.rca(n, u) : color.beyond(n, u))) - u);
+            }
+            c.down.push(d);
+            if (ph == 0) r = dot(os.down.data(), c.down.data(), kSatOS * kPhaseTaps + 1);
+        }
+        return (float)(dry + r);
+    }
+    double sr = 48000, aSmooth = 0, amount = 0, lastAmount = -1, target = 0, mix = 0, bite = 0, biteTarget = 0, colorGain = 1; int kind = kBeyond, kindTarget = kBeyond; bool running = false;
+    OsCoefsT<kSatOS> os; Channel ch[2];
+};
+
+// Saturador + limiter, na ordem do plugin.
+class Portadora {
+public:
+    Saturator sat; RadioLimiter lim;
+    void prepare(double sr) { sat.prepare(sr); lim.prepare(sr); }
+    int latency() const { return sat.latency() + lim.latency(); }
+    void process(const float* const* in, float* const* out, int n) {
+#if defined(__SSE2__) || defined(_M_X64)
+        const unsigned csr = _mm_getcsr(); _mm_setcsr(csr | 0x8040);
+#endif
+        for (int i = 0; i < n; i += kChunk) {
+            const int m = std::min(kChunk, n - i);
+            const float* a[2] = {in[0] + i, in[1] + i}; float* b[2] = {buf[0], buf[1]}; float* o[2] = {out[0] + i, out[1] + i};
+            sat.process(a, b, m);
+            const float* s[2] = {buf[0], buf[1]}; lim.process(s, o, m);
+        }
+#if defined(__SSE2__) || defined(_M_X64)
+        _mm_setcsr(csr);
+#endif
+    }
+private:
+    static constexpr int kChunk = 64;
+    float buf[2][kChunk];
+};
+} // namespace radiolim

@@ -9,7 +9,7 @@ static const char* const kPanelFragment = R"(#version 120
 uniform sampler2D prof;      // x = painel, y = (linha * 5 + escala); rg = verde, vermelho
 uniform vec3 view;           // origem x, origem y (topo), escala
 uniform float fader;         // y do cap
-uniform vec4 lamps;          // assimetrico, picos, energia, tempo
+uniform vec4 lamps;          // assimetrico, picos, saturacao (0 a 1), tempo
 uniform float digits[21];    // 7 segmentos x 3, com persistencia
 uniform float rowsY[4];
 uniform float rowsH[4];
@@ -127,7 +127,7 @@ void main() {
         em += RED * (lamps.y * (1.8 * cover(abs(pk + 1.2) - 1.2) + 0.55 * exp(-pk * pk / 30.0) + 0.24 * exp(-abs(pk) / 22.0)));
         g += em;
         // filamentos: fios finos e quentes na frente dos anodos
-        for (int i = 0; i < 4; ++i) { float fy = 47.0 + float(i) * 42.0; g += vec3(0.055, 0.013, 0.002) * lamps.z * exp(-pow((p.y - fy) / 0.55, 2.0)); }
+        for (int i = 0; i < 4; ++i) { float fy = 47.0 + float(i) * 42.0; g += vec3(0.055, 0.013, 0.002) * exp(-pow((p.y - fy) / 0.55, 2.0)); }
         // vidro: reflexo da sala e reflexo interno do proprio brilho, deslocado
         float refl = smoothstep(0.0, 1.0, 1.0 - (p.y - WIN.y) / 62.0 - (p.x - WIN.x) * 0.00055);
         g += vec3(0.0085, 0.0095, 0.0110) * refl;
@@ -159,6 +159,22 @@ void main() {
 
     c = button(c, p, vec2(580.0, 232.0), 1.0 - lamps.x, TEAL, spill);
     c = button(c, p, vec2(694.0, 232.0), lamps.x, vec3(1.0, 0.36, 0.04), spill);
+
+    // saturacao: trilho horizontal que esquenta como um filamento ate o cap
+    float hs = 318.0 + 150.0 * lamps.z, rail = box(p, vec2(393.0, 232.0), vec2(79.0, 2.6), 2.6);
+    c *= 1.0 - 0.45 * smoothstep(4.0, 0.0, rail);
+    c = mix(c, vec3(0.0015) + spill * 0.05, cover(rail));
+    if (lamps.z > 0.0) {
+        float heat = 0.35 + 0.65 * lamps.z, wire = box(p, vec2((314.0 + hs) * 0.5, 232.0), vec2((hs - 314.0) * 0.5, 1.3), 1.3);
+        c += vec3(1.0, 0.30, 0.04) * heat * (4.5 * cover(wire) + 0.22 * exp(-max(wire, 0.0) / 5.0) + 0.05 * exp(-max(wire, 0.0) / 20.0));
+    }
+    vec2 hq = p - vec2(hs, 232.0);
+    c *= 1.0 - 0.65 * smoothstep(7.0, -3.0, box(p, vec2(hs + 2.0, 236.0), vec2(8.0, 10.0), 3.0));
+    float hc = box(p, vec2(hs, 232.0), vec2(8.0, 10.5), 2.0);
+    vec3 hk = vec3(0.060) * (1.0 - 0.5 * hq.x / 8.0) * (1.15 - 0.35 * hq.y / 10.0) + spill * 0.4;
+    hk += vec3(1.0, 0.30, 0.04) * lamps.z * 0.30 * smoothstep(-1.0, -8.0, hq.x);
+    hk = mix(hk, vec3(0.62, 0.60, 0.54), cover(abs(hq.x) - 1.0));
+    c = mix(c, hk, cover(hc));
 
     // olho: brilho forte satura para o branco
     c *= 1.55;

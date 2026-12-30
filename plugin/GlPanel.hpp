@@ -16,7 +16,7 @@ public:
     static constexpr int kSegs = 40, kRows = 4, kScales = 5, kWidth = 1024;
     static constexpr float rowY[kRows] = {48, 88, 128, 142}, rowH[kRows] = {16, 16, 10, 10};
     static bool isRed(int row, int seg) { return row >= 2 || seg >= 34; }
-    struct State { float seg[kRows][kSegs] = {}, digit[21] = {}, fader = 200, peak = 0, asym = 0, time = 0; };
+    struct State { float seg[kRows][kSegs] = {}, digit[21] = {}, fader = 200, peak = 0, asym = 0, sat = 0, time = 0; };
 
     // Devolve false se o driver nao tem shaders; quem chama desenha a versao simples.
     bool draw(const State& s, uint w, uint h, float ox, float oy, float k) {
@@ -30,7 +30,7 @@ public:
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0); glPixelStorei(GL_UNPACK_SKIP_ROWS, 0); glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kWidth, kRows * kScales, GL_RGBA, GL_UNSIGNED_SHORT, pixels.data());
         gl.Uniform1i(u[0], 0); gl.Uniform3f(u[1], ox, h - oy, k); gl.Uniform1f(u[2], s.fader);
-        gl.Uniform4f(u[3], s.asym, s.peak, 1.f, s.time); gl.Uniform1fv(u[4], 21, s.digit);
+        gl.Uniform4f(u[3], s.asym, s.peak, s.sat, s.time); gl.Uniform1fv(u[4], 21, s.digit);
         gl.Uniform1fv(u[5], kRows, rowY); gl.Uniform1fv(u[6], kRows, rowH);
         (void)w;
         glBegin(GL_TRIANGLES); glVertex2f(-1, -1); glVertex2f(3, -1); glVertex2f(-1, 3); glEnd();

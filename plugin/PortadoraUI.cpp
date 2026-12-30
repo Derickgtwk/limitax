@@ -9,7 +9,7 @@ START_NAMESPACE_DISTRHO
 
 // Painel de rack 3U: display fluorescente (VFD) no centro, um fader. Grade de 980 x 272.
 class PortadoraUI : public UI {
-    static constexpr float W = 980, H = 272, FX = 846, TOP = 48, BOT = 200, MAXDB = 24;
+    static constexpr float W = 980, H = 272, FX = 846, TOP = 48, BOT = 200, MAXDB = 24, SX = 318, SW = 150, SY = 232, BX = 606, BW = 90, BY = 257;
     static constexpr int SEGS = GlPanel::kSegs;
 public:
     PortadoraUI() : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT) {
@@ -23,6 +23,9 @@ protected:
         switch (i) {
         case kDrive: t = &drive; break;
         case kMode: t = &mode; break;
+        case kSat: t = &sat; break;
+        case kSatType: t = &satType; break;
+        case kBite: t = &bite; break;
         case kPeaks: t = &peaks; break;
         case kOutL: case kOutR: t = &out[i - kOutL]; break;
         case kGainPos: case kGainNeg: t = &red[i - kGainPos]; break;
@@ -40,7 +43,7 @@ protected:
     }
     void onNanoDisplay() override {
         const float k = scaleNow(), ox = (getWidth() - W * k) / 2, oy = (getHeight() - H * k) / 2;
-        st.fader = yOf(drive);
+        st.fader = yOf(drive); st.sat = sat * 0.01f;
         const bool lit = gl.draw(st, getWidth(), getHeight(), ox, oy, k);
         save(); translate(ox, oy); scale(k, k);
         if (!lit) plain();
@@ -53,6 +56,26 @@ protected:
         fontSize(9.5f); textLetterSpacing(0.4f); text(64, 245, "Limiter de banda larga", nullptr);
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE); fontSize(10); text(FX, 25, "Drive", nullptr);
         text(588, 232.5f, "Simétrico", nullptr); text(702, 232.5f, "Assimétrico", nullptr);
+        fontSize(9.5f); textAlign(ALIGN_RIGHT | ALIGN_MIDDLE); text(SX - 14, SY + 0.5f, "Saturação", nullptr);
+        { char b[8] = "Off"; if (sat > 0) std::snprintf(b, sizeof b, "%d%%", std::max(1, (int)std::lround(sat))); textAlign(ALIGN_LEFT | ALIGN_MIDDLE); text(SX + SW + 14, SY + 0.5f, b, nullptr); }
+        textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
+        for (int i = 0; i < 2; ++i) {
+            const float x = SX + 14 + 64 * i; const bool sel = i == (int)(satType + 0.5f);
+            if (sel) glow(x, 256, 9.f, kTypes[i], Color(255, 178, 104), sat > 0 ? 1.f : 0.6f);
+            else { fontSize(9.f); textLetterSpacing(0.5f); fillColor(Color(168, 170, 166)); text(x, 256, kTypes[i], nullptr); }
+        }
+        { // Mordida: so age no tipo RCA, por isso apaga nos outros casos
+            const bool on = satType < 0.5f; const float a = on ? 1.f : 0.35f, x = BX + BW * bite * 0.01f;
+            Color c = print; c.alpha = a; fillColor(c); fontSize(9.f); textLetterSpacing(0.4f);
+            textAlign(ALIGN_RIGHT | ALIGN_MIDDLE); text(BX - 12, BY, "Mordida", nullptr);
+            char b[16]; std::snprintf(b, sizeof b, "%d%%", (int)std::lround(bite)); textAlign(ALIGN_LEFT | ALIGN_MIDDLE); text(BX + BW + 12, BY, b, nullptr);
+            beginPath(); rect(BX, BY - 1.5f, BW, 3); fillColor(Color(8, 8, 8)); fill();
+            if (on && bite > 0) { beginPath(); rect(BX, BY - 1, x - BX, 2); fillColor(Color(255, 150, 70, sat > 0 ? 1.f : 0.5f)); fill(); }
+            beginPath(); roundedRect(x - 5, BY - 7, 10, 14, 1.5f); fillColor(on ? Color(128, 130, 132) : Color(62, 64, 66)); fill();
+            beginPath(); rect(x - 0.75f, BY - 7, 1.5f, 14); fillColor(Color(232, 228, 216, a)); fill();
+            textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
+        }
+        fillColor(print); fontSize(10); textLetterSpacing(0.4f);
         for (int d = 0; d <= 24; d += 3) {
             const float y = yOf((float)d); const bool major = d % 6 == 0;
             beginPath(); rect(FX + 32, y - 0.5f, major ? 11 : 6, 1); fill();
@@ -63,7 +86,7 @@ protected:
         glow(84, 56, 10, "L", teal); glow(84, 96, 10, "R", teal); glow(84, 133, 10, "+", warm); glow(84, 147, 10, "-", warm);
         static const struct { int seg; const char* t; } lev[] = {{0, "-40"}, {5, "-30"}, {11, "-20"}, {16, "-15"}, {22, "-10"}, {26, "-7"}, {30, "-5"}, {34, "-3"}, {38, "-1"}, {40, "0"}};
         for (const auto& m : lev) glow(104.f + 12 * m.seg - (m.seg ? 1 : -6), 76, 9.5f, m.t, m.seg >= 34 ? warm : teal);
-        for (int d = 0; d <= 18; d += 3) { char b[8]; std::snprintf(b, sizeof b, "%d", d); glow(104.f + 24 * d + (d ? -1 : 4), 165, 9.5f, b, warm); }
+        for (int d = 0; d <= 18; d += 3) { char b[12]; std::snprintf(b, sizeof b, "%d", d); glow(104.f + 24 * d + (d ? -1 : 4), 165, 9.5f, b, warm); }
         glow(344, 184, 9.f, "Redução de ganho, dB", warm); glow(344, 37, 9.f, "Saída, dB abaixo do teto", teal);
         glow(676, 43, 9.5f, "Drive", teal); glow(676, 122, 9.5f, "dB", teal);
         glow(676, 160.5f, 10.5f, "Peak", st.peak > 0.3f ? Color(255, 226, 208) : warm, 0.35f + 0.65f * std::min(1.f, st.peak));
@@ -71,12 +94,29 @@ protected:
     }
     bool onMouse(const MouseEvent& e) override {
         if (e.button != 1) return false;
-        if (!e.press) { if (!drag) return false; drag = false; editParameter(kDrive, false); return true; }
+        if (!e.press) { if (satDrag) { satDrag = false; editParameter(kSat, false); return true; } if (biteDrag) { biteDrag = false; editParameter(kBite, false); return true; } if (!drag) return false; drag = false; editParameter(kDrive, false); return true; }
         const float k = scaleNow(), x = ((float)e.pos.getX() - (getWidth() - W * k) / 2) / k, y = ((float)e.pos.getY() - (getHeight() - H * k) / 2) / k;
         if (y > 219 && y < 245 && x > 528 && x < 746) {
             const float m = x > 637 ? 1.f : 0.f;
             if (m != mode) { editParameter(kMode, true); mode = m; setParameterValue(kMode, m); editParameter(kMode, false); awake = 0; }
             return true;
+        }
+        if (y > 247 && y < 268 && x > SX - 14 && x < SX + 108) {
+            const float v = x > SX + 46 ? 1.f : 0.f;
+            if (v != satType) { editParameter(kSatType, true); satType = v; setParameterValue(kSatType, v); editParameter(kSatType, false); awake = 0; }
+            return true;
+        }
+        if (y > 246 && y < 270 && x > BX - 10 && x < BX + BW + 10) {
+            const bool dbl = e.time - lastBite < 300; lastBite = e.time;
+            editParameter(kBite, true); biteDrag = true;
+            if (dbl) setBite(0); else if (std::fabs(x - BX - BW * bite * 0.01f) > 6) setBite((x - BX) / BW * 100);
+            lastX = (float)e.pos.getX(); rawBite = bite; return true;
+        }
+        if (x > SX - 12 && x < SX + SW + 12 && std::fabs(y - SY) < 13) {
+            const bool dbl = e.time - lastSat < 300; lastSat = e.time;
+            editParameter(kSat, true); satDrag = true;
+            if (dbl) setSat(0); else if (std::fabs(x - SX - SW * sat * 0.01f) > 9) setSat((x - SX) / SW * 100);
+            lastX = (float)e.pos.getX(); rawSat = sat; return true;
         }
         if (x < FX - 34 || x > FX + 75 || y < TOP - 18 || y > BOT + 18) return false;
         const bool dbl = e.time - lastClick < 300; lastClick = e.time;
@@ -85,15 +125,27 @@ protected:
         lastY = (float)e.pos.getY(); raw = drive; return true;
     }
     bool onMotion(const MotionEvent& e) override {
+        if (satDrag) {
+            const float dx = (float)e.pos.getX() - lastX; lastX = (float)e.pos.getX();
+            rawSat += dx / scaleNow() / SW * 100 * ((e.mod & kModifierShift) ? 0.1f : 1.0f); setSat(rawSat); return true;
+        }
+        if (biteDrag) {
+            const float dx = (float)e.pos.getX() - lastX; lastX = (float)e.pos.getX();
+            rawBite += dx / scaleNow() / BW * 100 * ((e.mod & kModifierShift) ? 0.1f : 1.0f); setBite(rawBite); return true;
+        }
         if (!drag) return false;
         const float dy = (float)e.pos.getY() - lastY; lastY = (float)e.pos.getY();
         raw -= dy / scaleNow() / (BOT - TOP) * MAXDB * ((e.mod & kModifierShift) ? 0.1f : 1.0f);
         set(raw); return true;
     }
     bool onScroll(const ScrollEvent& e) override {
+        const float k = scaleNow(), x = ((float)e.pos.getX() - (getWidth() - W * k) / 2) / k, y = ((float)e.pos.getY() - (getHeight() - H * k) / 2) / k;
+        if (x > 528 && x < 746 && y > 246) { editParameter(kBite, true); setBite(bite + (float)e.delta.getY() * ((e.mod & kModifierShift) ? 1.f : 5.f)); editParameter(kBite, false); return true; }
+        if (x > 230 && x < 522 && y > 215) { editParameter(kSat, true); setSat(sat + (float)e.delta.getY() * ((e.mod & kModifierShift) ? 1.f : 5.f)); editParameter(kSat, false); return true; }
         editParameter(kDrive, true); set(drive + (float)e.delta.getY() * ((e.mod & kModifierShift) ? 0.1f : 0.5f)); editParameter(kDrive, false); return true;
     }
 private:
+    static constexpr const char* kTypes[2] = {"RCA", "Além"};
     using Clock = std::chrono::steady_clock;
 
     // Fosforo: acende quase na hora e apaga aos poucos. A cauda e o que da movimento a luz.
@@ -137,6 +189,8 @@ private:
         beginPath(); rect(FX - 3, TOP - 10, 6, BOT - TOP + 20); fillColor(Color(8, 8, 8)); fill();
         beginPath(); rect(FX - 24, yOf(drive) - 15, 48, 30); fillColor(Color(90, 92, 94)); fill();
         beginPath(); rect(FX - 24, yOf(drive) - 1, 48, 2); fillColor(Color(230, 226, 214)); fill();
+        beginPath(); rect(SX, SY - 2, SW, 4); fillColor(Color(8, 8, 8)); fill();
+        beginPath(); rect(SX - 8 + SW * sat * 0.01f, SY - 10, 16, 20); fillColor(Color(200, 120, 70)); fill();
         beginPath(); rect(mode > 0.5f ? 642 : 528, 221, 104, 22); fillColor(Color(90, 60, 40)); fill();
     }
     float scaleNow() const { return std::min(getWidth() / W, getHeight() / H); }
@@ -144,10 +198,14 @@ private:
     static float dbOf(float y) { return (BOT - y) / (BOT - TOP) * MAXDB; }
     void set(float v) { v = std::max(0.f, std::min(MAXDB, v)); if (v == drive) return; drive = v; awake = 0; setParameterValue(kDrive, v); }
 
+    void setSat(float v) { v = std::max(0.f, std::min(100.f, v)); if (v == sat) return; sat = v; awake = 0; setParameterValue(kSat, v); }
+
+    void setBite(float v) { v = std::max(0.f, std::min(100.f, v)); if (v == bite) return; bite = v; awake = 0; setParameterValue(kBite, v); }
+
     GlPanel gl; GlPanel::State st;
-    float drive = 0, mode = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
+    float drive = 0, mode = 0, sat = 0, satType = 1, bite = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
     int hold[2] = {0, 0}; float holdT[2] = {0, 0}, awake = 0;
-    float raw = 0, lastY = 0; uint lastClick = 0; bool drag = false; Clock::time_point last;
+    float raw = 0, lastY = 0; uint lastClick = 0; uint lastSat = 0, lastBite = 0; bool drag = false, satDrag = false, biteDrag = false; Clock::time_point last;
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PortadoraUI)
 };
 UI* createUI() { return new PortadoraUI(); }

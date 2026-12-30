@@ -56,7 +56,7 @@ protected:
         fontSize(17); textLetterSpacing(2.2f); text(64, 226, "PORTADORA", nullptr);
         fontSize(9.5f); textLetterSpacing(0.4f); text(64, 245, "Limiter de banda larga", nullptr);
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE); fontSize(10); text(FX, 25, "Drive", nullptr);
-        text(588, 232.5f, "Simétrico", nullptr); text(702, 232.5f, "Assimétrico", nullptr);
+        text(588, 232.5f, "Simétrico", nullptr); text(702, 232.5f, "Assimétrico", nullptr); fontSize(7.8f); text(IX + 8, IY + 0.5f, "Transformador", nullptr);
         fontSize(9.5f); textAlign(ALIGN_RIGHT | ALIGN_MIDDLE); text(SX - 14, SY + 0.5f, "Saturação", nullptr);
         { char b[8] = "Off"; if (sat > 0) std::snprintf(b, sizeof b, "%d%%", std::max(1, (int)std::lround(sat))); textAlign(ALIGN_LEFT | ALIGN_MIDDLE); text(SX + SW + 14, SY + 0.5f, b, nullptr); }
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
@@ -76,7 +76,6 @@ protected:
             beginPath(); rect(x - 0.75f, BY - 7, 1.5f, 14); fillColor(Color(232, 228, 216, a)); fill();
             textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
         }
-        transformerButton(print);
         fillColor(print); fontSize(10); textLetterSpacing(0.4f);
         for (int d = 0; d <= 24; d += 3) {
             const float y = yOf((float)d); const bool major = d % 6 == 0;
@@ -103,7 +102,7 @@ protected:
             if (m != mode) { editParameter(kMode, true); mode = m; setParameterValue(kMode, m); editParameter(kMode, false); awake = 0; }
             return true;
         }
-        if (std::fabs(x - IX) < 23 && std::fabs(y - IY) < 17) {
+        if (std::fabs(x - IX) < 52 && std::fabs(y - IY) < 13) {
             editParameter(kIron, true); iron = iron > 0.5f ? 0.f : 1.f; setParameterValue(kIron, iron); editParameter(kIron, false); awake = 0; return true;
         }
         if (y > 247 && y < 268 && x > SX - 14 && x < SX + 108) {
@@ -170,27 +169,11 @@ private:
             if (hold[c] > 0) awake = std::min(awake, 1.f); // o pico retido ainda vai cair
         }
         phosphor(st.peak, peaks > 0.3f ? std::min(1.6f, 0.7f + peaks * 0.25f) : 0.f, dt);
-        phosphor(st.asym, mode, dt); phosphor(ironLit, iron, dt);
+        phosphor(st.asym, mode, dt); phosphor(st.iron, iron, dt);
         static const int num[10] = {63, 6, 91, 79, 102, 109, 125, 7, 127, 111};
         const int t = (int)std::lround(drive * 10), dig[3] = {t / 100, t / 10 % 10, t % 10};
         for (int d = 0; d < 3; ++d) for (int s = 0; s < 7; ++s) phosphor(st.digit[d * 7 + s], (d || dig[0]) && (num[dig[d]] >> s & 1) ? 1.f : 0.f, dt);
         st.time = std::fmod(st.time + dt, 61.f);
-    }
-    // Botao iluminado: duas bobinas e o nucleo, o simbolo de um transformador.
-    void transformerButton(Color print) {
-        const float l = ironLit;
-        if (l > 0) { beginPath(); rect(IX - 60, IY - 50, 120, 90); fillPaint(boxGradient(IX - 20, IY - 13, 40, 26, 6, 26, Color(1.f, 0.62f, 0.25f, 0.42f * l), Color(1.f, 0.5f, 0.15f, 0.f))); fill(); }
-        beginPath(); roundedRect(IX - 22, IY - 15, 44, 30, 3); fillColor(Color(10, 10, 11)); fill();
-        beginPath(); roundedRect(IX - 20, IY - 13, 40, 26, 2.5f);
-        fillPaint(linearGradient(IX, IY - 13, IX, IY + 13, Color(0.25f + 0.75f * l, 0.26f + 0.50f * l, 0.27f + 0.15f * l), Color(0.15f + 0.77f * l, 0.155f + 0.37f * l, 0.16f + 0.03f * l))); fill();
-        strokeColor(Color(0.62f - 0.50f * l, 0.62f - 0.55f * l, 0.60f - 0.57f * l)); strokeWidth(1.4f); lineCap(ROUND);
-        for (int s = -1; s <= 1; s += 2) {
-            beginPath();
-            for (int i = 0; i < 3; ++i) { const float y = IY - 6 + 6 * i; moveTo(IX + s * 6, y - 3); bezierTo(IX + s * 1.6f, y - 3, IX + s * 1.6f, y + 3, IX + s * 6, y + 3); }
-            moveTo(IX + s * 6, IY - 9); lineTo(IX + s * 12, IY - 9); moveTo(IX + s * 6, IY + 9); lineTo(IX + s * 12, IY + 9); stroke();
-            beginPath(); moveTo(IX + s * 1.0f, IY - 9); lineTo(IX + s * 1.0f, IY + 9); strokeWidth(0.9f); stroke(); strokeWidth(1.4f);
-        }
-        fillColor(print); fontSize(9.5f); textLetterSpacing(0.4f); textAlign(ALIGN_RIGHT | ALIGN_MIDDLE); text(IX - 30, IY, "Ferro", nullptr);
     }
     void glow(float x, float y, float size, const char* t, Color c, float a = 1) {
         fontSize(size); textLetterSpacing(0.5f);
@@ -212,6 +195,7 @@ private:
         beginPath(); rect(FX - 24, yOf(drive) - 1, 48, 2); fillColor(Color(230, 226, 214)); fill();
         beginPath(); rect(SX, SY - 2, SW, 4); fillColor(Color(8, 8, 8)); fill();
         beginPath(); rect(SX - 8 + SW * sat * 0.01f, SY - 10, 16, 20); fillColor(Color(200, 120, 70)); fill();
+        beginPath(); rect(IX - 52, IY - 11, 104, 22); fillColor(iron > 0.5f ? Color(90, 60, 40) : Color(48, 50, 52)); fill();
         beginPath(); rect(mode > 0.5f ? 642 : 528, 221, 104, 22); fillColor(Color(90, 60, 40)); fill();
     }
     float scaleNow() const { return std::min(getWidth() / W, getHeight() / H); }
@@ -224,7 +208,7 @@ private:
     void setBite(float v) { v = std::max(0.f, std::min(100.f, v)); if (v == bite) return; bite = v; awake = 0; setParameterValue(kBite, v); }
 
     GlPanel gl; GlPanel::State st;
-    float drive = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, ironLit = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
+    float drive = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
     int hold[2] = {0, 0}; float holdT[2] = {0, 0}, awake = 0;
     float raw = 0, lastY = 0; uint lastClick = 0; uint lastSat = 0, lastBite = 0; bool drag = false, satDrag = false, biteDrag = false; Clock::time_point last;
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PortadoraUI)

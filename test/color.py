@@ -14,9 +14,9 @@ def im(parts,a,k,q=0):
     return 10*np.log10(S.sum()/T)
 # --- RCA contra os circuitos simulados em ngspice. Niveis em dB: 0 = 50 mV de pico na entrada.
 REF=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'ref_rca.json')));BITE={'jfet':0,'valv':1}
-def sat(x,a,kind=0,bite=0.,iron=0.): # ferro desligado: a simulacao usa trafos ideais
+def sat(x,a,kind=0,bite=0.):
     L=np.ascontiguousarray(x).astype(np.float32);p,q=np.zeros_like(L),np.zeros_like(L);P=lambda v:v.ctypes.data_as(C.c_void_p)
-    satrun(P(L),P(L),P(p),P(q),C.c_long(len(L)),C.c_double(sr),C.c_double(a),kind,C.c_double(bite),C.c_double(iron));return p.astype(float)
+    satrun(P(L),P(L),P(p),P(q),C.c_long(len(L)),C.c_double(sr),C.c_double(a),kind,C.c_double(bite));return p.astype(float)
 def split(d): # nivel d = controle (ate +12 dB) + sinal
     k=max(d,-12);r=np.roots([-24,60,-24-k]);return float(min(r.real)),10**((d-k)/20)
 def h23(y,f): S=np.abs(np.fft.rfft(y));n=round(f*len(y)/sr);return [20*np.log10(S[n*k]/S[n]+1e-9) for k in(2,3)]

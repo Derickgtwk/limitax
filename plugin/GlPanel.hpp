@@ -16,7 +16,7 @@ public:
     static constexpr int kSegs = 40, kRows = 4, kScales = 5, kWidth = 1024;
     static constexpr float rowY[kRows] = {48, 88, 128, 142}, rowH[kRows] = {16, 16, 10, 10};
     static bool isRed(int row, int seg) { return row >= 2 || seg >= 34; }
-    struct State { float seg[kRows][kSegs] = {}, digit[21] = {}, fader = 200, peak = 0, asym = 0, sat = 0, time = 0; };
+    struct State { float seg[kRows][kSegs] = {}, digit[21] = {}, fader = 200, peak = 0, asym = 0, iron = 0, sat = 0, time = 0; };
 
     // Devolve false se o driver nao tem shaders; quem chama desenha a versao simples.
     bool draw(const State& s, uint w, uint h, float ox, float oy, float k) {
@@ -29,7 +29,7 @@ public:
         gl.UseProgram(prog); gl.ActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, tex);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1); glPixelStorei(GL_UNPACK_ROW_LENGTH, 0); glPixelStorei(GL_UNPACK_SKIP_ROWS, 0); glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kWidth, kRows * kScales, GL_RGBA, GL_UNSIGNED_SHORT, pixels.data());
-        gl.Uniform1i(u[0], 0); gl.Uniform3f(u[1], ox, h - oy, k); gl.Uniform1f(u[2], s.fader);
+        gl.Uniform1i(u[0], 0); gl.Uniform4f(u[1], ox, h - oy, k, s.iron); gl.Uniform1f(u[2], s.fader);
         gl.Uniform4f(u[3], s.asym, s.peak, s.sat, s.time); gl.Uniform1fv(u[4], 21, s.digit);
         gl.Uniform1fv(u[5], kRows, rowY); gl.Uniform1fv(u[6], kRows, rowH);
         (void)w;
@@ -44,7 +44,7 @@ private:
         PFNGLCREATESHADERPROC CreateShader; PFNGLSHADERSOURCEPROC ShaderSource; PFNGLCOMPILESHADERPROC CompileShader; PFNGLGETSHADERIVPROC GetShaderiv;
         PFNGLGETSHADERINFOLOGPROC GetShaderInfoLog; PFNGLCREATEPROGRAMPROC CreateProgram; PFNGLATTACHSHADERPROC AttachShader; PFNGLLINKPROGRAMPROC LinkProgram;
         PFNGLGETPROGRAMIVPROC GetProgramiv; PFNGLUSEPROGRAMPROC UseProgram; PFNGLGETUNIFORMLOCATIONPROC GetUniformLocation; PFNGLUNIFORM1IPROC Uniform1i;
-        PFNGLUNIFORM1FPROC Uniform1f; PFNGLUNIFORM3FPROC Uniform3f; PFNGLUNIFORM4FPROC Uniform4f; PFNGLUNIFORM1FVPROC Uniform1fv; PFNGLACTIVETEXTUREPROC ActiveTexture;
+        PFNGLUNIFORM1FPROC Uniform1f; PFNGLUNIFORM4FPROC Uniform4f; PFNGLUNIFORM1FVPROC Uniform1fv; PFNGLACTIVETEXTUREPROC ActiveTexture;
     } gl = {};
 
     bool load() {
@@ -55,7 +55,7 @@ private:
 #endif
         PORTADORA_GL(CreateShader) PORTADORA_GL(ShaderSource) PORTADORA_GL(CompileShader) PORTADORA_GL(GetShaderiv) PORTADORA_GL(GetShaderInfoLog)
         PORTADORA_GL(CreateProgram) PORTADORA_GL(AttachShader) PORTADORA_GL(LinkProgram) PORTADORA_GL(GetProgramiv) PORTADORA_GL(UseProgram)
-        PORTADORA_GL(GetUniformLocation) PORTADORA_GL(Uniform1i) PORTADORA_GL(Uniform1f) PORTADORA_GL(Uniform3f) PORTADORA_GL(Uniform4f) PORTADORA_GL(Uniform1fv) PORTADORA_GL(ActiveTexture)
+        PORTADORA_GL(GetUniformLocation) PORTADORA_GL(Uniform1i) PORTADORA_GL(Uniform1f) PORTADORA_GL(Uniform4f) PORTADORA_GL(Uniform1fv) PORTADORA_GL(ActiveTexture)
 #undef PORTADORA_GL
         return true;
     }

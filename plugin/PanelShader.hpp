@@ -7,7 +7,7 @@ void main() { gl_Position = gl_Vertex; }
 )";
 static const char* const kPanelFragment = R"(#version 120
 uniform sampler2D prof;      // x = painel, y = (linha * 5 + escala); rg = verde, vermelho
-uniform vec3 view;           // origem x, origem y (topo), escala
+uniform vec4 view;           // origem x, origem y (topo), escala
 uniform float fader;         // y do cap
 uniform vec4 lamps;          // assimetrico, picos, saturacao (0 a 1), tempo
 uniform float digits[21];    // 7 segmentos x 3, com persistencia
@@ -159,6 +159,8 @@ void main() {
 
     c = button(c, p, vec2(580.0, 232.0), 1.0 - lamps.x, TEAL, spill);
     c = button(c, p, vec2(694.0, 232.0), lamps.x, vec3(1.0, 0.36, 0.04), spill);
+
+    c = button(c, p, vec2(846.0, 242.0), view.w, vec3(1.0, 0.36, 0.04), spill);
 
     // saturacao: trilho horizontal que esquenta como um filamento ate o cap
     float hs = 318.0 + 150.0 * lamps.z, rail = box(p, vec2(393.0, 232.0), vec2(79.0, 2.6), 2.6);

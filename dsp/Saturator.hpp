@@ -94,12 +94,13 @@ private:
     OsCoefsT<kSatOS> os; Channel ch[2];
 };
 
-// Saturador, parte linear do ferro de saida, limiter: a ordem do plugin.
+// Transformador de entrada, saturador, limiter (com o transformador de saida dentro): a ordem do plugin.
 class Portadora {
 public:
-    Saturator sat; RadioLimiter lim; IronTone tone[2];
-    void prepare(double sr) { sat.prepare(sr); lim.prepare(sr); for (auto& t : tone) t.prepare(sr); toneMix = toneTarget; aTone = onePole(30.0, sr); }
-    void setIron(bool on) { toneTarget = on ? 1.0 : 0.0; lim.setIron(on); }
+    Saturator sat; RadioLimiter lim; IronTone tone[2]; IronCore ironIn[2];
+    IronCore::Params ironInParams = {60, 1.0, 1.2, 0.0}; // transformador de entrada, sem DC
+    void prepare(double sr) { sat.prepare(sr); lim.prepare(sr); for (auto& t : tone) t.prepare(sr); for (auto& i : ironIn) i.prepare(ironInParams, sr); toneMix = toneTarget; aTone = onePole(30.0, sr); }
+    void setIron(bool on, bool clean) { toneTarget = on ? 1.0 : 0.0; lim.setIron(on, clean); for (auto& i : ironIn) i.setClean(clean); }
     int latency() const { return sat.latency() + lim.latency(); }
     void process(const float* const* in, float* const* out, int n) {
 #if defined(__SSE2__) || defined(_M_X64)
@@ -108,12 +109,17 @@ public:
         for (int i = 0; i < n; i += kChunk) {
             const int m = std::min(kChunk, n - i);
             const float* a[2] = {in[0] + i, in[1] + i}; float* b[2] = {buf[0], buf[1]}; float* o[2] = {out[0] + i, out[1] + i};
-            sat.process(a, b, m);
+            // Transformador de entrada e resposta dos dois, antes de tudo: os picos ja entram na conta do limiter.
             for (int k = 0; k < m && (toneMix > 0 || toneTarget > 0); ++k) {
-                if (toneMix == 0) for (auto& t : tone) t.reset();
+                if (toneMix == 0) { for (auto& t : tone) t.reset(); for (auto& q : ironIn) q.reset(); }
                 toneMix += aTone * (toneTarget - toneMix); if (std::fabs(toneMix - toneTarget) < 1e-5) toneMix = toneTarget;
-                for (int c = 0; c < 2; ++c) { const double v = std::isfinite(buf[c][k]) ? std::clamp((double)buf[c][k], -1e3, 1e3) : 0.0; buf[c][k] = (float)(v + toneMix * (tone[c].process(v) - v)); }
+                for (int c = 0; c < 2; ++c) {
+                    const double v = std::isfinite(a[c][k]) ? std::clamp((double)a[c][k], -8.0, 8.0) : 0.0;
+                    pre[c][k] = (float)(v + toneMix * (tone[c].process(v + ironIn[c].harmonics(v)) - v));
+                }
+                if (k == m - 1) { a[0] = pre[0]; a[1] = pre[1]; }
             }
+            sat.process(a, b, m);
             const float* s[2] = {buf[0], buf[1]}; lim.process(s, o, m);
         }
 #if defined(__SSE2__) || defined(_M_X64)
@@ -122,6 +128,6 @@ public:
     }
 private:
     static constexpr int kChunk = 64;
-    float buf[2][kChunk]; double toneMix = 0, toneTarget = 0, aTone = 0;
+    float buf[2][kChunk], pre[2][kChunk]; double toneMix = 0, toneTarget = 0, aTone = 0;
 };
 } // namespace radiolim

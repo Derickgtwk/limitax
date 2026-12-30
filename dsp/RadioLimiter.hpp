@@ -29,7 +29,7 @@ struct Params {
     // Modo assimetrico: largura da zona em que as duas metades conduzem juntas (1.0 = teto).
     double overlap = 0.5;
     double dc_hz = 4.0;
-    double ironHz = 50, ironH3 = 0.08; // ferro de saida: ate 8% de 3o harmonico em 50 Hz no teto
+    IronCore::Params ironOut = {60, 0.5, 0.6, 0.12}; // transformador de saida, com a corrente DC da valvula
     double release3_low_ms = 150.0, release3_high_ms = 30.0;
 };
 
@@ -154,7 +154,7 @@ public:
             c.hRaw.prepare(kPhaseTaps + 1); c.hShape.prepare(kOS * kPhaseTaps + 1);
             c.gPos.prepare(kPhaseTaps + 1); c.gNeg.prepare(kPhaseTaps + 1); c.dc = c.shift3 = 0;
             for (int i = 0; i <= kPhaseTaps; ++i) { c.gPos.push(1.0); c.gNeg.push(1.0); } c.shape = 0;
-            c.iron.prepare(p.ironHz, p.ironH3, sr);
+            c.iron.prepare(p.ironOut, sr);
             c.env3[0] = c.env3[1] = 0; c.inHot = c.tpHot = 0;
             for (auto& a : c.lpState) a[0] = a[1] = 0;
         }
@@ -170,7 +170,7 @@ public:
     }
     int latency() const { return latencySamples; }
     void setAsymmetric(bool on) { modeTarget = on ? 1.0 : 0.0; }
-    void setIron(bool on) { ironTarget = on ? 1.0 : 0.0; }
+    void setIron(bool on, bool clean) { ironTarget = on ? 1.0 : 0.0; for (auto& c : ch) c.iron.setClean(clean); }
     void setDrive(double db) { driveTarget = std::pow(10.0, db / 20.0); }
 
     void process(const float* const* in, float* const* out, int n) {

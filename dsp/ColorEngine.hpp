@@ -17,7 +17,6 @@
 //   5. Mordida: quando uma nota entra, a regiao dela fica mais simetrica e recebe mais k. O 2o quase nao
 //      muda e o 3o sobe. Depois relaxa, como a valvula, mas cada regiao morde sozinha.
 #pragma once
-#include "Iron.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -97,7 +96,6 @@ public:
         double follow = 0.4;            // 1 = como analogico (cor cresce com o nivel), 0 = cor constante
         double beyondMinDb = -26, beyondMaxDb = 8.3;  // k para banda em 0 dBFS
         double rcaMinDb = -24, rcaMaxDb = 12; // 50% = 0 dB: 0 dBFS equivale a 50 mV de pico na entrada do circuito
-        double ironHz = 50, ironH3 = 0.10; // ferro de entrada: 10% em 50 Hz no nivel em que a valvula comeca a morder
         double attack_ms = 4, release_ms = 120, floor_ = 0.03;
     } p;
     struct Svf { double a = 0, b = 0; };
@@ -113,14 +111,13 @@ public:
             aTop[i] = a(i == kN - 1 ? 1e9 : 8.0 * p.split_hz[i]);
             b[i] = std::atanh(p.t[i]); norm[i] = 1.0 / (1 - p.t[i] * p.t[i]);
         }
-        for (int c = 0; c < 2; ++c) { stage[c][0].prepare(RackStage::jfet(), osRate); stage[c][1].prepare(RackStage::tube(), osRate); iron[c].prepare(p.ironHz, p.ironH3, osRate); }
+        for (int c = 0; c < 2; ++c) { stage[c][0].prepare(RackStage::jfet(), osRate); stage[c][1].prepare(RackStage::tube(), osRate); }
         aAtt = 1.0 - std::exp(-1.0 / (p.attack_ms * 0.001 * baseRate)); aRel = 1.0 - std::exp(-1.0 / (p.release_ms * 0.001 * baseRate));
         aSlow = 1.0 - std::exp(-1.0 / (p.biteRelax_ms * 0.001 * baseRate));
         reset();
     }
     void reset() { for (int i = 0; i < kN; ++i) { slow[i] = 0; tn[i] = p.t[i]; bn[i] = b[i]; nn[i] = norm[i]; } for (auto& c : ch) c = Channel(); for (auto& e : env) e = 0;
         for (auto& s : stage) for (auto& q : s) q.reset();
-        for (auto& i : iron) i.reset();
         setAmount(amount);
     }
     void setAmount(double a) {
@@ -147,8 +144,7 @@ public:
     }
     // Devolvem so o que foi criado: saida menos entrada.
     double rca(int c, double x) {
-        double v = x * kR, y = 0;
-        if (p.ironH3 > 0) v = iron[c].full(v); // transformador de entrada: antes da valvula os harmonicos dele se somam mais aos dela
+        const double v = x * kR; double y = 0;
         if (bite < 1) y += (1 - bite) * stage[c][0].process(v);
         if (bite > 0) y += bite * stage[c][1].process(v);
         return y / kR - x;
@@ -179,7 +175,7 @@ private:
         hi = (x - (c.g + kQ) * z.a - z.b) * c.a1; const double v = c.g * hi, bp = v + z.a; z.a = bp + v;
         const double w = c.g * bp; lo = w + z.b; z.b = lo + w; return bp;
     }
-    Channel ch[2]; RackStage stage[2][2]; IronCore iron[2]; double bite = 0; double env[kN] = {}, slow[kN] = {}, tn[kN] = {}, bn[kN] = {}, nn[kN] = {}, aSlow = 0, k[kN] = {1, 1, 1, 1, 1};
+    Channel ch[2]; RackStage stage[2][2]; double bite = 0; double env[kN] = {}, slow[kN] = {}, tn[kN] = {}, bn[kN] = {}, nn[kN] = {}, aSlow = 0, k[kN] = {1, 1, 1, 1, 1};
     Coef f[kN - 1]; double aCorr = 0; double aHp[kN] = {}, aTop[kN] = {}, b[kN] = {}, norm[kN] = {}, aAtt = 0, aRel = 0, kR = 1, K = 1, amount = 0;
 };
 } // namespace radiolim

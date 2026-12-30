@@ -10,7 +10,7 @@ protected:
     const char* getDescription() const override { return "Limiter de radio em banda larga, um fader."; }
     const char* getMaker() const override { return "derick"; }
     const char* getLicense() const override { return ""; }
-    uint32_t getVersion() const override { return d_version(0, 10, 0); }
+    uint32_t getVersion() const override { return d_version(0, 11, 0); }
 
     void initAudioPort(bool input, uint32_t index, AudioPort& port) override { port.groupId = kPortGroupStereo; Plugin::initAudioPort(input, index, port); }
     void initParameter(uint32_t i, Parameter& p) override {
@@ -33,7 +33,7 @@ protected:
             v[0].label = "RCA"; v[0].value = 0; v[1].label = "Beyond"; v[1].value = 1;
             p.enumValues.count = 2; p.enumValues.restrictedMode = true; p.enumValues.values = v; break; }
         case kIron: {
-            p.hints = kParameterIsAutomatable | kParameterIsInteger | kParameterIsBoolean; p.name = "Output Transformer"; p.symbol = "output_transformer"; p.unit = "";
+            p.hints = kParameterIsAutomatable | kParameterIsInteger | kParameterIsBoolean; p.name = "Transformers"; p.symbol = "transformers"; p.unit = "";
             p.ranges.min = 0; p.ranges.def = 0; p.ranges.max = 1; break; }
         case kMode: {
             p.hints = kParameterIsAutomatable | kParameterIsInteger | kParameterIsBoolean; p.name = "Mode"; p.symbol = "mode"; p.unit = "";
@@ -50,7 +50,7 @@ protected:
     void sampleRateChanged(double sr) override { prepare(sr); }
 
     void run(const float** in, float** out, uint32_t n) override {
-        lim.setDrive(drive); lim.setAsymmetric(mode > 0.5f); chain.setIron(iron > 0.5f);
+        lim.setDrive(drive); lim.setAsymmetric(mode > 0.5f); chain.setIron(iron > 0.5f, satType > 0.5f);
         chain.sat.setKind((int)(satType + 0.5f)); chain.sat.setBite(bite * 0.01); chain.sat.setAmount(sat * 0.01); chain.process(in, out, (int)n);
         // medidor: sobe na hora, cai 20 dB por segundo
         const float fall = (float)(20.0 * n / rate);
@@ -65,7 +65,7 @@ protected:
         lim.meterGain = lim.meterPeak = lim.meterSafety = 0;
     }
 private:
-    void prepare(double sr) { rate = sr; lim.setAsymmetric(mode > 0.5f); chain.setIron(iron > 0.5f); chain.sat.setKind((int)(satType + 0.5f)); chain.sat.setBite(bite * 0.01); chain.sat.setAmount(sat * 0.01); chain.prepare(sr); setLatency((uint32_t)chain.latency()); mGain = mPeaks = mHalf[0] = mHalf[1] = 0; mOut[0] = mOut[1] = -60; }
+    void prepare(double sr) { rate = sr; lim.setAsymmetric(mode > 0.5f); chain.setIron(iron > 0.5f, satType > 0.5f); chain.sat.setKind((int)(satType + 0.5f)); chain.sat.setBite(bite * 0.01); chain.sat.setAmount(sat * 0.01); chain.prepare(sr); setLatency((uint32_t)chain.latency()); mGain = mPeaks = mHalf[0] = mHalf[1] = 0; mOut[0] = mOut[1] = -60; }
     radiolim::Portadora chain; radiolim::RadioLimiter& lim = chain.lim;
     double rate = 48000;
     float drive = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, mGain = 0, mPeaks = 0, mOut[2] = {-60, -60}, mHalf[2] = {0, 0};

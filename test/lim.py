@@ -2,6 +2,8 @@ import ctypes as C, numpy as np, os
 from scipy.signal import resample_poly
 _l=C.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)),'libradiolim.so'))
 F=C.POINTER(C.c_float)
+_l.clamped.restype=C.c_long
+def clamped(): return _l.clamped()  # amostras cortadas na ultima chamada de run()
 def run(x,sr=48000,drive=0.,block=512,trace=False,ov=None,align=True):
     x=np.asarray(x,np.float32); x=np.stack([x,x],1) if x.ndim==1 else x
     n=len(x); pad=int(.05*sr)

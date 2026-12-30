@@ -31,4 +31,10 @@ rep('tamanho do bloco',all(np.array_equal(a,run(z,drive=10,block=b)[0]) for b in
 q=np.zeros((4*sr,2)); q[:sr]=z; y,_,g,_=run(q,drive=12,trace=True); rep('silencio depois do sinal',np.abs(y[sr+4800:]).max()==0,'saida zero')
 b=z.copy(); b[100]=np.nan; b[200]=np.inf; b[300]=1e30; y,_=run(b,drive=24); rep('NaN/Inf na entrada',np.isfinite(y).all() and np.abs(y).max()<=.8914,'saida finita')
 y,_=run(np.full((sr,2),.9),drive=6); rep('DC',np.isfinite(y).all(),'ok')
+from crackle import sigs,splat
+for m in (0,1):
+    for n,s in sigs().items():
+        r=[]
+        for d in (3,12): y,_=run(s,drive=d,ov={18:m}); a,b=splat(y[:,0].astype(float),s); r.append(a-b); cl=clamped()
+        rep(f'sem estalo, {"assimetrico" if m else "simetrico"}, {n}',max(r)<8 and cl==0,'sujeira acima de 2 kHz sobe %.1f dB (+3) e %.1f dB (+12) sobre a entrada'%tuple(r))
 print('TUDO OK' if ok else 'HOUVE FALHAS'); sys.exit(not ok)

@@ -34,5 +34,5 @@ def table(cfgs,drives=(6,),names=None):
             print(f'{l:10s} +{d}dB  '+' | '.join(f'{n[:6]} {a} LUFS sdr {b}/{c} tp {t}' for n,a,b,c,t in r)+f' | mod.pad {m} dB',flush=True)
 if __name__=='__main__':
     B={}; c=[('conv',B),('conv200',B),('novo',B)]
-    if len(sys.argv)>2: c+= [('B0',{8:0}),('B1.5',{8:1.5}),('B5',{8:5}),('nop',{9:1e9}),('ch200',{9:200}),('ch800',{9:800}),('rel/2',{0:110,1:65,2:35,3:18}),('relx1.6',{0:350,1:200,2:110,3:56}),('hold3',{17:3}),('low40',{0:80})]
+    if len(sys.argv)>2: c+= [('look2',{8:2}),('look8',{8:8}),('nop',{9:1e9}),('ch200',{9:200}),('ch800',{9:800}),('rel/2',{0:110,1:65,2:35,3:18}),('relx1.6',{0:350,1:200,2:110,3:56}),('hold3',{17:3}),('low40',{0:80})]
     table(c,(6,) if len(sys.argv)>2 else (3,6,10))

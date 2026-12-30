@@ -10,7 +10,7 @@ protected:
     const char* getDescription() const override { return "Limiter de radio em banda larga, um fader."; }
     const char* getMaker() const override { return "derick"; }
     const char* getLicense() const override { return ""; }
-    uint32_t getVersion() const override { return d_version(0, 3, 0); }
+    uint32_t getVersion() const override { return d_version(0, 4, 0); }
 
     void initAudioPort(bool input, uint32_t index, AudioPort& port) override { port.groupId = kPortGroupStereo; Plugin::initAudioPort(input, index, port); }
     void initParameter(uint32_t i, Parameter& p) override {
@@ -44,14 +44,14 @@ protected:
         // medidor: sobe na hora, cai 20 dB por segundo
         const float fall = (float)(20.0 * n / rate);
         mGain  = std::min(24.f, std::max((float)lim.meterGain, std::max(0.f, mGain - fall)));
-        mPeaks = std::min(24.f, std::max((float)std::max(lim.meterClip, lim.meterSafety), std::max(0.f, mPeaks - fall)));
+        mPeaks = std::min(24.f, std::max((float)std::max(lim.meterPeak, lim.meterSafety), std::max(0.f, mPeaks - fall)));
         for (int c = 0; c < 2; ++c) {
             float pk = 1e-3f; for (uint32_t i = 0; i < n; ++i) pk = std::max(pk, std::fabs(out[c][i]));
             mOut[c]  = std::min(0.f, std::max(20.f * std::log10(pk), std::max(-60.f, mOut[c] - fall)));
             mHalf[c] = std::min(24.f, std::max((float)lim.meterHalf[c], std::max(0.f, mHalf[c] - fall)));
             lim.meterHalf[c] = 0;
         }
-        lim.meterGain = lim.meterClip = lim.meterSafety = 0;
+        lim.meterGain = lim.meterPeak = lim.meterSafety = 0;
     }
 private:
     void prepare(double sr) { rate = sr; lim.setAsymmetric(mode > 0.5f); lim.prepare(sr); setLatency((uint32_t)lim.latency()); mGain = mPeaks = mHalf[0] = mHalf[1] = 0; mOut[0] = mOut[1] = -60; }

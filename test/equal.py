@@ -13,7 +13,7 @@ if __name__=='__main__':
     from scipy.signal import tf2zpk
     T={}
     for n in NAMES: SEG[n]=clip_seg(n); T[n]=M.integrated_loudness(run(SEG[n],sr,4)[0].astype(float))
-    C=[('conv50',50),('conv200',200),('novo',{}),('sem platf.',{9:1e9}),('ch800',{9:800}),('ch250',{9:250}),('relx1.6',{0:350,1:200,2:110,3:56}),('rel/2',{0:110,1:65,2:35,3:18}),('budget2',{8:2.}),('sem clip',{8:0.})]
+    C=[('conv50',50),('conv200',200),('novo',{}),('sem platf.',{9:1e9}),('ch800',{9:800}),('ch250',{9:250}),('relx1.6',{0:350,1:200,2:110,3:56}),('rel/2',{0:110,1:65,2:35,3:18}),('look 2',{8:2.}),('look 8',{8:8.})]
     with ProcessPoolExecutor(4) as ex:
         R=list(ex.map(solve,[(n,l,o,T[n]) for l,o in C for n in T]))
     K=len(T)

@@ -18,18 +18,15 @@ struct Params {
     double ceiling_dbtp = -1.0;
     // Faixas usadas SO para medir o que causou o pico. O audio nunca e dividido.
     double split_hz[3] = {120.0, 500.0, 3000.0};
-    double attack_ms[kBands] = {8.0, 3.0, 1.5, 0.7};
     double hold_ms[kBands] = {25.0, 10.0, 4.0, 2.0};
     double release_ms[kBands] = {220.0, 130.0, 70.0, 35.0};
-    double clip_budget_db = 3.0;       // quanto um transiente pode passar para o clipper
     double platform_charge_ms = 400.0; // reducao sustentada vira "plataforma"
     double platform_release_ms = 1500.0;
     double platform_hold_ms = 25.0;
-    double look1_ms = 2.0;
-    double cancel_hz = 2000.0, cancel_delay_ms = 1.0;
+    double look1_ms = 5.0;             // a reducao entra inteira nesse tempo, antes do pico
     double look3_ms = 1.5, hold3_ms = 10.0;
     // Modo assimetrico: largura da zona em que as duas metades conduzem juntas (1.0 = teto).
-    double overlap = 0.2;
+    double overlap = 0.5;
     double dc_hz = 4.0;
     double release3_low_ms = 150.0, release3_high_ms = 30.0;
 };
@@ -80,7 +77,7 @@ struct OsCoefs {
     void prepare(double sr) {
         const int taps = kOS * kPhaseTaps + 1; // impar: atraso inteiro
         // Subida: corte em Nyquist, para o detector de pico real enxergar toda a banda.
-        // Descida: corta o residuo do clipper acima da faixa audivel, contra aliasing.
+        // Descida: corta o que a curva assimetrica cria acima da faixa audivel, contra aliasing.
         auto h = kaiserLowpass(taps, 0.5 / kOS, 6.0);
         for (int ph = 0; ph < kOS; ++ph) {
             up[ph].assign(kPhaseTaps + 1, 0.0);
@@ -127,45 +124,45 @@ public:
     Params p;
     // medidores (dB, positivos = reducao), maximo desde a ultima leitura
     double meterHalf[2] = {0, 0}; // semiciclo positivo, negativo
-    double meterGain = 0, meterClip = 0, meterSafety = 0;
+    double meterGain = 0, meterSafety = 0, meterPeak = 0; // meterPeak: reducao nova pedida por um pico
+    long clamped = 0; // amostras que chegaram ao limite final (deve ficar em 0)
     double traceGain = 0, traceSafety = 0; // instantaneo, para os testes
 
     void prepare(double sampleRate) {
         sr = sampleRate;
         ceil_ = std::pow(10.0, p.ceiling_dbtp / 20.0);
         for (int i = 0; i < 3; ++i) aSplit[i] = 1.0 - std::exp(-2 * kPi * p.split_hz[i] / sr);
-        aEnergy = onePole(4.0, sr); aCancel = onePole(5.0, sr); aDrive = onePole(15.0, sr);
+        aEnergy = onePole(4.0, sr); aDrive = onePole(15.0, sr);
         for (int k = 0; k < kBands; ++k) {
-            att[k] = onePole(p.attack_ms[k], sr); rel[k] = 1.0 - onePole(p.release_ms[k], sr);
+            rel[k] = 1.0 - onePole(p.release_ms[k], sr);
             holdN[k] = (int)std::lround(p.hold_ms[k] * 0.001 * sr);
         }
         charge = onePole(p.platform_charge_ms, sr); relP = 1.0 - onePole(p.platform_release_ms, sr);
         holdPN = (int)std::lround(p.platform_hold_ms * 0.001 * sr);
-        const int l1 = (int)std::lround(p.look1_ms * 0.001 * sr), dc = (int)std::lround(p.cancel_delay_ms * 0.001 * sr),
+        const int l1 = (int)std::lround(p.look1_ms * 0.001 * sr), 
                   l3 = (int)std::lround(p.look3_ms * 0.001 * sr), half = kPhaseTaps / 2;
         os.prepare(sr);
-        lp = kaiserLowpass(2 * dc + 1, p.cancel_hz / sr, 5.0);
         l3Rel[0] = std::log(p.release3_low_ms); l3Rel[1] = std::log(p.release3_high_ms);
         for (auto& c : ch) {
-            c.d1.prepare(l1); c.dClip.prepare(2 * half + dc); c.d3.prepare(half + l3);
-            c.hUp.prepare(kPhaseTaps + 1); c.hTp.prepare(kPhaseTaps + 1); c.hDown.prepare(kOS * kPhaseTaps + 1); c.hRes.prepare(2 * dc + 1);
+            c.d1.prepare(half + l1); c.dShape.prepare(2 * half); c.hIn.prepare(kPhaseTaps + 1); c.d3.prepare(half + l3);
+            c.hTp.prepare(kPhaseTaps + 1);
             for (auto& m : c.max3) m.prepare(l3 + 1 + (int)std::lround(p.hold3_ms * 0.001 * sr));
             for (auto& m : c.smooth3) m.prepare(l3);
-            c.hRaw.prepare(kPhaseTaps + 1); c.hShape.prepare(kOS * kPhaseTaps + 1); c.hShapeD.prepare(2 * dc + 1);
+            c.hRaw.prepare(kPhaseTaps + 1); c.hShape.prepare(kOS * kPhaseTaps + 1);
             c.gPos.prepare(kPhaseTaps + 1); c.gNeg.prepare(kPhaseTaps + 1); c.dc = c.shift3 = 0;
             for (int i = 0; i <= kPhaseTaps; ++i) { c.gPos.push(1.0); c.gNeg.push(1.0); } c.shape = 0;
-            c.env3[0] = c.env3[1] = 0; c.active = c.resActive = c.tpHot = 0;
+            c.env3[0] = c.env3[1] = 0; c.inHot = c.tpHot = 0;
             for (auto& a : c.lpState) a[0] = a[1] = 0;
         }
-        flushN = kOS * kPhaseTaps + 2 * dc + 8; dcN = dc;
-        latencySamples = l1 + 2 * half + dc + half + l3;
+        flushN = kOS * kPhaseTaps + 8;
+        latencySamples = half + l1 + 2 * half + half + l3;
         for (int k = 0; k < kBands; ++k) { e[k] = 0; w[k] = 0; }
-        for (auto& h : half2) { h = Half(); h.smooth.prepare(l1); }
+        for (auto& h : half2) { h = Half(); h.ahead.prepare(l1 + 1); h.smooth.prepare(l1); }
         aDc = 1.0 - std::exp(-2 * kPi * p.dc_hz / sr);
         bendNorm = 1.0 / (std::sqrt(1 + p.overlap * p.overlap) - p.overlap);
         aMode = onePole(30.0, sr); mode = modeTarget;
-        cancel = 1; gainNow = -1;
-        meterGain = meterClip = meterSafety = meterHalf[0] = meterHalf[1] = 0;
+        clamped = 0; gainNow = -1;
+        meterGain = meterSafety = meterPeak = meterHalf[0] = meterHalf[1] = 0;
     }
     int latency() const { return latencySamples; }
     void setAsymmetric(bool on) { modeTarget = on ? 1.0 : 0.0; }
@@ -186,7 +183,6 @@ public:
             double g[2]; gainComputer(x, g);
             const double relTarget = std::exp(l3Rel[1] + (l3Rel[0] - l3Rel[1]) * std::min(1.0, w[0] + 0.5 * w[1]));
             const double rel3 = 1.0 - 1.0 / (relTarget * 0.001 * sr);
-            cancel += aCancel * ((w[2] + w[3]) - cancel);
             traceSafety = 0;
             for (int c = 0; c < 2; ++c) out[c][i] = (float)output(ch[c], ch[c].d1.push(x[c]), g, rel3);
         }
@@ -198,15 +194,15 @@ public:
 private:
     struct Channel {
         double lpState[3][2];
-        Delay d1, dClip, d3; History hUp, hTp, hDown, hRes, hRaw, hShape, hShapeD; SlidingMax max3[2]; Smoother smooth3[2];
+        Delay d1, dShape, d3; History hIn, hTp, hRaw, hShape; SlidingMax max3[2]; Smoother smooth3[2];
         History gPos, gNeg;            // ganhos atrasados, alinhados com o sinal em 4x
         double dc = 0, shift3 = 0; int shape = 0;  // deslocamento DC estimado da parte par
-        double env3[2] = {0, 0}; int active = 0, resActive = 0, tpHot = 0;
+        double env3[2] = {0, 0}; int inHot = 0, tpHot = 0;
     };
 
     // Uma memoria de ganho completa por semiciclo. No modo simetrico as duas veem o mesmo
     // pico e dao o mesmo numero, e a parte assimetrica some por completo.
-    struct Half { double s[kBands] = {0, 0, 0, 0}, P = 0; int hold[kBands] = {0, 0, 0, 0}, holdP = 0; Smoother smooth; };
+    struct Half { double s[kBands] = {0, 0, 0, 0}, P = 0; int hold[kBands] = {0, 0, 0, 0}, holdP = 0; SlidingMax ahead; Smoother smooth; };
 
     // Etapa 1: quanto reduzir (dB) e com que velocidade soltar, para cada semiciclo.
     void gainComputer(const double* x, double* g) {
@@ -225,7 +221,8 @@ private:
         for (int c = 0; c < 2; ++c) {
             // O DC retirado depois desloca a onda: cada lado ganha ou perde essa folga.
             const double o = std::clamp(ch[c].dc, -0.3, 0.3);
-            pos = std::max(pos, x[c] / (1 + o)); neg = std::max(neg, -x[c] / (1 - o));
+            double hi, lo; truePeak(ch[c].hIn, ch[c].inHot, x[c], hi, lo);
+            pos = std::max(pos, hi / (1 + o)); neg = std::max(neg, lo / (1 - o));
         }
         const double both = std::max(pos, neg);
         const double need[2] = {pos + (1 - mode) * (both - pos), neg + (1 - mode) * (both - neg)};
@@ -242,16 +239,26 @@ private:
         meterGain = std::max(meterGain, traceGain);
     }
 
+    // Pico entre amostras (4x) de cada semiciclo, 16 amostras depois da entrada.
+    void truePeak(History& h, int& hot, double x, double& hi, double& lo) {
+        h.push(x); const double y = h.data()[kPhaseTaps / 2];
+        hi = std::max(0.0, y); lo = std::max(0.0, -y);
+        if (std::fabs(x) > 0.4) hot = kPhaseTaps + 2;
+        if (hot > 0) { --hot; for (int ph = 0; ph < kOS; ++ph) { const double v = dot(os.up[ph].data(), h.data(), kPhaseTaps + 1); hi = std::max(hi, v); lo = std::max(lo, -v); } }
+    }
+
     double halfGain(Half& h, double pk) {
-        const double req = pk > 1.0 ? 20.0 * std::log10(pk) : 0.0;
+        // O maximo da janela segura a reducao ate o pico passar; a suavizacao, do mesmo tamanho,
+        // chega inteira no pico. Assim nada passa do teto e nao e preciso clipper.
+        const double req = h.ahead.process(pk > kTarget ? 20.0 * std::log10(pk / kTarget) : 0.0);
         double total = h.P; for (double v : h.s) total += v;
         // So o que FALTA e distribuido entre as faixas: a soma nunca passa do necessario.
-        const double miss = std::max(0.0, req - total), hard = std::max(0.0, miss - p.clip_budget_db), soft = miss - hard;
+        const double miss = std::max(0.0, req - total); meterPeak = std::max(meterPeak, miss);
         const bool sustaining = req > 0 && req >= total - 0.1;
         if (sustaining) h.holdP = holdPN;
         for (int k = 0; k < kBands; ++k) {
             double& s = h.s[k];
-            s += w[k] * (hard + soft * att[k]);
+            s += w[k] * miss;
             if (sustaining && w[k] > 0.05) h.hold[k] = holdN[k];
             // enquanto o grave segura o pico, nenhuma faixa solta dentro do ciclo dele
             if (h.hold[k] > 0) --h.hold[k]; else if (!(h.holdP > 0 && w[0] > 0.5)) s *= rel[k];
@@ -274,55 +281,31 @@ private:
     }
 
     double output(Channel& c, double x, const double* g, double rel3) {
-        // Etapa 2, em 4x: assimetria + clipper. So os residuos passam pelos filtros de volta.
-        const double u = x * 0.5 * (g[0] + g[1]);
-        c.hUp.push(u); c.hRaw.push(x); c.gPos.push(g[0]); c.gNeg.push(g[1]);
-        const double dry = c.dClip.push(u);
-        if (std::fabs(x) > 0.5 || std::fabs(u) > 0.5) c.active = kPhaseTaps + 2;
+        // Etapa 2: aplica o ganho. No assimetrico, a parte par e calculada em 4x.
+        c.hRaw.push(x); c.gPos.push(g[0]); c.gNeg.push(g[1]);
+        double y = c.dShape.push(x * 0.5 * (g[0] + g[1]));
         if (g[0] != g[1]) c.shape = flushN;
-        const bool shaping = c.shape > 0;
-        double r = 0, sh = 0, even = 0;
-        if (c.active > 0 || c.resActive > 0 || shaping) {
-            const int m = kPhaseTaps / 2;
-            for (int ph = 0; ph < kOS; ++ph) {
-                double o = 0, b = 0;
-                const double v = (c.active > 0) ? dot(os.up[ph].data(), c.hUp.data(), kPhaseTaps + 1) : 0;
-                if (shaping) {
+        if (c.shape > 0 || c.dc != 0) {
+            double sh = 0, even = 0;
+            if (c.shape > 0) {
+                const int m = kPhaseTaps / 2;
+                for (int ph = 0; ph < kOS; ++ph) {
                     const double t = ph / (double)kOS; // interpola os ganhos entre amostras
                     const double gp = c.gPos.data()[m] + t * (c.gPos.data()[m - 1] - c.gPos.data()[m]);
                     const double gn = c.gNeg.data()[m] + t * (c.gNeg.data()[m - 1] - c.gNeg.data()[m]);
-                    b = bend(dot(os.up[ph].data(), c.hRaw.data(), kPhaseTaps + 1), gp, gn);
+                    const double b = bend(dot(os.up[ph].data(), c.hRaw.data(), kPhaseTaps + 1), gp, gn);
                     even += b * (1.0 / kOS);
                     c.hShape.push(b);
                     if (ph == 0) sh = dot(os.down.data(), c.hShape.data(), kOS * kPhaseTaps + 1);
                 }
-                if (c.active > 0) { const double z = v + b - (shaping ? c.dc : 0.0); o = z > 1 ? z - 1 : (z < -1 ? z + 1 : 0.0); }
-                even -= o * (1 - cancel) * (1.0 / kOS); // o clip tambem desloca o DC
-                if (o != 0) { c.resActive = flushN; meterClip = std::max(meterClip, 20 * std::log10(1 + std::fabs(o))); }
-                c.hDown.push(o);
-                if (ph == 0) r = dot(os.down.data(), c.hDown.data(), kOS * kPhaseTaps + 1);
+                --c.shape;
             }
-            if (c.active > 0) --c.active;
-        }
-        double y = dry;
-        if (shaping || c.dc != 0) {
             // Tira o DC so da parte par; o resto do sinal nao passa por filtro nenhum.
-            c.dc += aDc * (even + c.shift3 - c.dc); c.shift3 = 0; if (!shaping && std::fabs(c.dc) < 1e-7) c.dc = 0;
-            c.hShapeD.push(sh - c.dc);
-            y += c.hShapeD.data()[dcN];
-            if (c.shape > 0) --c.shape;
-        }
-        if (c.resActive > 0) {
-            c.hRes.push(r);
-            // Cancelamento de distorcao: devolve os produtos abaixo de ~2 kHz quando o clip vem dos agudos.
-            y += cancel * dot(lp.data(), c.hRes.data(), 2 * dcN + 1) - c.hRes.data()[dcN];
-            --c.resActive;
+            c.dc += aDc * (even + c.shift3 - c.dc); c.shift3 = 0; if (c.shape == 0 && std::fabs(c.dc) < 1e-7) c.dc = 0;
+            y += sh - c.dc;
         }
         // Etapa 3: seguranca de pico real com lookahead, tambem por semiciclo.
-        c.hTp.push(y);
-        double tp[2] = {std::max(0.0, y), std::max(0.0, -y)};
-        if (std::fabs(y) > 0.4) c.tpHot = kPhaseTaps + 2;
-        if (c.tpHot > 0) { --c.tpHot; for (int ph = 0; ph < kOS; ++ph) { const double v = dot(os.up[ph].data(), c.hTp.data(), kPhaseTaps + 1); tp[0] = std::max(tp[0], v); tp[1] = std::max(tp[1], -v); } }
+        double tp[2]; truePeak(c.hTp, c.tpHot, y, tp[0], tp[1]);
         const double both = std::max(tp[0], tp[1]);
         double g3[2], worst = 0;
         for (int h = 0; h < 2; ++h) {
@@ -336,15 +319,17 @@ private:
         const double z0 = c.d3.push(y); double z = z0;
         z *= 0.5 * (g3[0] + g3[1]);
         if (g3[0] != g3[1]) { c.shift3 = bend(z0, g3[0], g3[1]); z += c.shift3; }
-        return std::clamp(z, -1.0, 1.0) * ceil_;
+        if (std::fabs(z) > 1.0) { ++clamped; z = z > 0 ? 1.0 : -1.0; } // so protecao; os testes conferem que nao atua
+        return z * ceil_;
     }
     static constexpr double kSafe = 0.988; // -0.1 dB: folga do interpolador de pico real
+    static constexpr double kTarget = 0.986; // o ganho principal mira logo abaixo, e a seguranca fica parada
 
     double sr = 48000, ceil_ = 1, driveTarget = 1, gainNow = -1;
-    double aSplit[3]{}, aEnergy = 0, aCancel = 0, aDrive = 0, att[kBands]{}, rel[kBands]{}, charge = 0, relP = 1, l3Rel[2]{};
-    int holdN[kBands]{}, holdPN = 0, flushN = 0, dcN = 0, latencySamples = 0;
-    double e[kBands]{}, w[kBands]{}, cancel = 1, aDc = 0, bendNorm = 1, aMode = 0, mode = 0, modeTarget = 0;
+    double aSplit[3]{}, aEnergy = 0, aDrive = 0, rel[kBands]{}, charge = 0, relP = 1, l3Rel[2]{};
+    int holdN[kBands]{}, holdPN = 0, flushN = 0, latencySamples = 0;
+    double e[kBands]{}, w[kBands]{}, aDc = 0, bendNorm = 1, aMode = 0, mode = 0, modeTarget = 0;
     Half half2[2];
-    OsCoefs os; std::vector<double> lp; Channel ch[2];
+    OsCoefs os; Channel ch[2];
 };
 } // namespace radiolim

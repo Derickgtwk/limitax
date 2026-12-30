@@ -13,6 +13,18 @@
 
 namespace radiolim {
 
+// Quanto do som e novo: energia do que nao existia na entrada sobre a energia total.
+// A parte que so repete a referencia, com outro volume, e descontada.
+class NewSound {
+public:
+    void prepare(double sr) { a = 1 - std::exp(-1 / (0.080 * sr)); reset(); }
+    void reset() { rr = ry = yy = 0; }
+    void push(double ref, double y) { rr += a * (ref * ref - rr); ry += a * (ref * y - ry); yy += a * (y * y - yy); }
+    double power() const { return yy < 1e-7 ? 0.0 : std::max(0.0, yy - ry * ry / (rr + 1e-15)) / yy; }
+private:
+    double a = 0, rr = 0, ry = 0, yy = 0;
+};
+
 class IronCore {
 public:
     struct Params { double refHz, square, cube, dc; };

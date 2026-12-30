@@ -37,13 +37,15 @@ public:
             a = plateExact(pv, b); plateTab[n][0] = a; plateTab[n][1] = b * kPlateStep;
         }
         g0 = grid(0, i0); P0 = plate(0, d); invSlope = 1 / d;
-        double i; const double gg = (grid(1e-4, i) - grid(-1e-4, i)) / 2e-4;
+        double i; const double gg = (grid(1e-4, i) - grid(-1e-4, i)) / 2e-4; gain = gg;
         out = (1 + p.beta) / (p.drive * gg); up = p.charge * 1000 / sr; down = p.discharge * 1000 / sr;
         k = std::tan(kPi_ * p.loadHz / sr); c = 1 / (1 + k);
         const double corner = p.loadHz / (1 + p.beta), low = std::min(3.0, corner); // devolve o grave que a carga tira
         aLow = 1 - std::exp(-2 * kPi_ * low / sr); lift = corner / low - 1; reset();
     }
-    void reset() { bias = z = y = e = 0; }
+    void reset() { bias = z = y = e = lz = le = 0; }
+    // O mesmo estagio sem as curvas: so o que ele faz de linear. Serve de referencia para o medidor.
+    double linear(double x) { const double v = c * (p.drive * gain * x - lz) / (1 + c * p.beta); lz += 2 * k * v; le += aLow * (v - le); return (v + lift * le) * out; }
     double process(double x) {
         double i; const double u = grid(p.drive * x - bias, i) - g0;
         bias = std::max(0.0, bias + (i - i0) * up - bias * down);          // acoplamento carregado pela grade
@@ -81,7 +83,7 @@ private:
         const double g = std::pow(P, p.gamma); d = p.gamma * g / P * p.kappa / (1 + ex); return g;
     }
     double gridTab[kTab + 1][2], plateTab[kTab + 1][2];
-    Params p{}; double g0 = 0, i0 = 0, P0 = 0, invSlope = 1, out = 1, up = 0, down = 0, k = 0, c = 1, aLow = 0, lift = 0, bias = 0, z = 0, y = 0, e = 0;
+    Params p{}; double g0 = 0, i0 = 0, P0 = 0, invSlope = 1, out = 1, up = 0, down = 0, k = 0, c = 1, aLow = 0, lift = 0, bias = 0, z = 0, y = 0, e = 0, lz = 0, le = 0, gain = 1;
 };
 
 class ColorEngine {
@@ -144,11 +146,13 @@ public:
     }
     // Devolvem so o que foi criado: saida menos entrada.
     double rca(int c, double x) {
-        const double v = x * kR; double y = 0;
-        if (bite < 1) y += (1 - bite) * stage[c][0].process(v);
-        if (bite > 0) y += bite * stage[c][1].process(v);
+        const double v = x * kR; double y = 0, l = 0;
+        if (bite < 1) { y += (1 - bite) * stage[c][0].process(v); l += (1 - bite) * stage[c][0].linear(v); }
+        if (bite > 0) { y += bite * stage[c][1].process(v); l += bite * stage[c][1].linear(v); }
+        clean[c] = l / kR;
         return y / kR - x;
     }
+    double clean[2] = {0, 0}; // saida do tipo RCA se nao houvesse saturacao
     double beyond(int c, double x) {
         Channel& s = ch[c]; double band[kN], rest = x, sum = 0;
         for (int i = 0; i < kN - 1; ++i) {

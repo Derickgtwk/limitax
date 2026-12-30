@@ -16,7 +16,7 @@ public:
         sr = sampleRate; os.prepare(sr); aSmooth = onePole(20.0, sr); aMatch = onePole(3000.0, sr); aMatchHp = 1 - std::exp(-2 * kPi * 120 / sr);
         for (auto& c : ch) {
             c.dry.prepare(kPhaseTaps); c.up.prepare(kPhaseTaps + 1); c.down.prepare(kSatOS * kPhaseTaps + 1);
-            c.flush = 0;
+            c.flush = 0; c.fresh.prepare(sr);
         }
         color.prepare(sr * kSatOS, sr); kind = kindTarget;
         amount = target; mix = target > 0 ? 1.0 : 0.0; running = false;
@@ -25,6 +25,7 @@ public:
     void setAmount(double a) { target = std::clamp(a, 0.0, 1.0); }
 
     void setBite(double b) { biteTarget = std::clamp(b, 0.0, 1.0); } // 0 = JFET, 1 = valvula; no Alem, quanto o ataque morde
+    double freshPower() const { return running ? std::max(ch[0].fresh.power(), ch[1].fresh.power()) : 0.0; }
     void setKind(int k) { kindTarget = std::clamp(k, 0, 1); }
 
     // in e out podem ser o mesmo buffer
@@ -35,7 +36,7 @@ public:
             if (target > 0) { amount += aSmooth * (target - amount); if (std::fabs(amount - target) < 1e-6) amount = target; }
             if (mix == 0) kind = kindTarget;
             const bool on = mix > 0;
-            if (on && !running) { color.reset(); lastAmount = -1; amount = target; bite = biteTarget; color.setBite(bite); colorGain = std::pow(10.0, makeupDb(kind, amount, bite) / 20.0); match.start(colorGain); }
+            if (on && !running) { for (auto& c : ch) c.fresh.reset(); color.reset(); lastAmount = -1; amount = target; bite = biteTarget; color.setBite(bite); colorGain = std::pow(10.0, makeupDb(kind, amount, bite) / 20.0); match.start(colorGain); }
             running = on;
             if (on && bite != biteTarget) { bite += aSmooth * (biteTarget - bite); if (std::fabs(bite - biteTarget) < 1e-6) bite = biteTarget; color.setBite(bite); lastAmount = -1; }
             if (on && amount != lastAmount) update();
@@ -51,7 +52,7 @@ public:
 
 private:
     struct Channel {
-        Delay dry; History up, down; int flush = 0;
+        Delay dry; History up, down; NewSound fresh; int flush = 0;
     };
     void update() {
         color.setAmount(amount); lastAmount = amount;
@@ -82,7 +83,7 @@ private:
             if (on) {
                 const double u = dot(os.up[ph].data(), c.up.data(), kPhaseTaps + 1);
                 const double y = u + (kind == kRca ? color.rca(n, u) : color.beyond(n, u));
-                if (ph == 0) colorGain = match.run(n, u, y, aMatchHp, aMatch);
+                if (ph == 0) { colorGain = match.run(n, u, y, aMatchHp, aMatch); c.fresh.push(kind == kRca ? color.clean[n] : u, y); }
                 d = mix * (gain * y - u);
             }
             c.down.push(d);
@@ -97,9 +98,10 @@ private:
 // Transformador de entrada, saturador, limiter (com o transformador de saida dentro): a ordem do plugin.
 class Portadora {
 public:
-    Saturator sat; RadioLimiter lim; IronTone tone[2]; IronCore ironIn[2];
+    double meterSat = 0; // % do som criado pela saturacao e pelos transformadores, maximo desde a ultima leitura
+    Saturator sat; RadioLimiter lim; NewSound fresh[2]; IronTone tone[2]; IronCore ironIn[2];
     IronCore::Params ironInParams = {60, 1.0, 1.2, 0.0}; // transformador de entrada, sem DC
-    void prepare(double sr) { sat.prepare(sr); lim.prepare(sr); for (auto& t : tone) t.prepare(sr); for (auto& i : ironIn) i.prepare(ironInParams, sr); toneMix = toneTarget; aTone = onePole(30.0, sr); }
+    void prepare(double sr) { sat.prepare(sr); lim.prepare(sr); for (auto& t : tone) t.prepare(sr); for (auto& i : ironIn) i.prepare(ironInParams, sr); for (auto& f : fresh) f.prepare(sr); toneMix = toneTarget; aTone = onePole(30.0, sr); }
     void setIron(bool on, bool clean) { toneTarget = on ? 1.0 : 0.0; lim.setIron(on, clean); for (auto& i : ironIn) i.setClean(clean); }
     int latency() const { return sat.latency() + lim.latency(); }
     void process(const float* const* in, float* const* out, int n) {
@@ -111,16 +113,19 @@ public:
             const float* a[2] = {in[0] + i, in[1] + i}; float* b[2] = {buf[0], buf[1]}; float* o[2] = {out[0] + i, out[1] + i};
             // Transformador de entrada e resposta dos dois, antes de tudo: os picos ja entram na conta do limiter.
             for (int k = 0; k < m && (toneMix > 0 || toneTarget > 0); ++k) {
-                if (toneMix == 0) { for (auto& t : tone) t.reset(); for (auto& q : ironIn) q.reset(); }
+                if (toneMix == 0) { for (auto& t : tone) t.reset(); for (auto& q : ironIn) q.reset(); for (auto& f : fresh) f.reset(); }
                 toneMix += aTone * (toneTarget - toneMix); if (std::fabs(toneMix - toneTarget) < 1e-5) toneMix = toneTarget;
                 for (int c = 0; c < 2; ++c) {
                     const double v = std::isfinite(a[c][k]) ? std::clamp((double)a[c][k], -8.0, 8.0) : 0.0;
-                    pre[c][k] = (float)(v + toneMix * (tone[c].process(v + ironIn[c].harmonics(v)) - v));
+                    const double add = ironIn[c].harmonics(v); fresh[c].push(v, v + toneMix * add);
+                    pre[c][k] = (float)(v + toneMix * (tone[c].process(v + add) - v));
                 }
                 if (k == m - 1) { a[0] = pre[0]; a[1] = pre[1]; }
             }
             sat.process(a, b, m);
             const float* s[2] = {buf[0], buf[1]}; lim.process(s, o, m);
+            const double iron = toneMix > 0 ? std::max(fresh[0].power(), fresh[1].power()) : 0.0;
+            meterSat = std::max(meterSat, 100 * std::sqrt(iron + sat.freshPower() + lim.freshPower()));
         }
 #if defined(__SSE2__) || defined(_M_X64)
         _mm_setcsr(csr);

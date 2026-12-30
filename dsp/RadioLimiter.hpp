@@ -154,7 +154,7 @@ public:
             c.hRaw.prepare(kPhaseTaps + 1); c.hShape.prepare(kOS * kPhaseTaps + 1);
             c.gPos.prepare(kPhaseTaps + 1); c.gNeg.prepare(kPhaseTaps + 1); c.dc = c.shift3 = 0;
             for (int i = 0; i <= kPhaseTaps; ++i) { c.gPos.push(1.0); c.gNeg.push(1.0); } c.shape = 0;
-            c.iron.prepare(p.ironOut, sr);
+            c.iron.prepare(p.ironOut, sr); c.fresh.prepare(sr);
             c.env3[0] = c.env3[1] = 0; c.inHot = c.tpHot = 0;
             for (auto& a : c.lpState) a[0] = a[1] = 0;
         }
@@ -171,6 +171,7 @@ public:
     int latency() const { return latencySamples; }
     void setAsymmetric(bool on) { modeTarget = on ? 1.0 : 0.0; }
     void setIron(bool on, bool clean) { ironTarget = on ? 1.0 : 0.0; for (auto& c : ch) c.iron.setClean(clean); }
+    double freshPower() const { return ironMix > 0 ? std::max(ch[0].fresh.power(), ch[1].fresh.power()) : 0.0; }
     void setDrive(double db) { driveTarget = std::pow(10.0, db / 20.0); }
 
     void process(const float* const* in, float* const* out, int n) {
@@ -185,7 +186,7 @@ public:
             double x[2];
             for (int c = 0; c < 2; ++c) { const double v = in[c][i]; x[c] = (std::isfinite(v) ? std::clamp(v, -1e3, 1e3) : 0.0) * gainNow * inv; }
             mode += aMode * (modeTarget - mode); if (std::fabs(mode - modeTarget) < 1e-6) mode = modeTarget;
-            if (ironMix != ironTarget) { if (ironMix == 0) for (auto& c : ch) c.iron.reset(); ironMix += aMode * (ironTarget - ironMix); if (std::fabs(ironMix - ironTarget) < 1e-5) ironMix = ironTarget; }
+            if (ironMix != ironTarget) { if (ironMix == 0) for (auto& c : ch) { c.iron.reset(); c.fresh.reset(); } ironMix += aMode * (ironTarget - ironMix); if (std::fabs(ironMix - ironTarget) < 1e-5) ironMix = ironTarget; }
             double g[2]; gainComputer(x, g);
             const double relTarget = std::exp(l3Rel[1] + (l3Rel[0] - l3Rel[1]) * std::min(1.0, w[0] + 0.5 * w[1]));
             const double rel3 = 1.0 - 1.0 / (relTarget * 0.001 * sr);
@@ -201,7 +202,7 @@ private:
     struct Channel {
         double lpState[3][2];
         Delay d1, dShape, d3; History hIn, hTp, hRaw, hShape; SlidingMax max3[2]; Smoother smooth3[2];
-        IronCore iron;
+        IronCore iron; NewSound fresh;
         History gPos, gNeg;            // ganhos atrasados, alinhados com o sinal em 4x
         double dc = 0, shift3 = 0; int shape = 0;  // deslocamento DC estimado da parte par
         double env3[2] = {0, 0}; int inHot = 0, tpHot = 0;
@@ -312,7 +313,7 @@ private:
             y += sh - c.dc;
         }
         // Ferro de saida: so os harmonicos, com o nivel ja nivelado. A seguranca abaixo cuida do teto.
-        if (ironMix > 0) y += ironMix * c.iron.harmonics(y);
+        if (ironMix > 0) { const double add = ironMix * c.iron.harmonics(y); c.fresh.push(y, y + add); y += add; }
         // Etapa 3: seguranca de pico real com lookahead, tambem por semiciclo.
         double tp[2]; truePeak(c.hTp, c.tpHot, y, tp[0], tp[1]);
         const double both = std::max(tp[0], tp[1]);

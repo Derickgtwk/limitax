@@ -1,7 +1,7 @@
 // ponte para os testes em Python (ctypes)
 #include "../dsp/Saturator.hpp"
 #include <cstring>
-static long gClamped;
+static long gClamped; extern double gSatMeter; double gSatMeter;
 extern "C" long clamped(){return gClamped;}
 extern "C" int run(const float* L,const float* R,float* oL,float* oR,float* trace,float* trace3,long n,double sr,double drive,int block,const double* ov,int nov){
   radiolim::Portadora P; P.sat.setKind(0); bool ironOn=false,clean=false; auto&r=P.lim; auto&p=r.p;
@@ -11,8 +11,9 @@ extern "C" int run(const float* L,const float* R,float* oL,float* oR,float* trac
     else if(k==10)p.platform_release_ms=v; else if(k==11)p.release3_low_ms=v; else if(k==12)p.release3_high_ms=v; else if(k<17)p.hold_ms[k-13]=v; else if(k==17)p.hold3_ms=v; else if(k==18)r.setAsymmetric(v>0.5); else if(k==19)p.overlap=v; else if(k==20)p.dc_hz=v; else if(k==21)p.look3_ms=v; else if(k==22)P.sat.setAmount(v); else if(k==26){P.sat.setKind((int)v);clean=v>0.5;} else if(k==27)P.sat.color.p.follow=v; else if(k==24)ironOn=v>0.5; else if(k==25){P.ironInParams.square*=v;P.ironInParams.cube*=v;} else if(k==28){p.ironOut.square*=v;p.ironOut.cube*=v;} else if(k==30)p.ironOut.dc=v; else if(k==29)for(auto&t:P.tone)t.on=v>0.5; else if(k==23)P.sat.setBite(v);}
   P.setIron(ironOn,clean); P.prepare(sr); r.setDrive(drive);
   int b=trace?1:block;
-  for(long i=0;i<n;i+=b){int m=(int)std::min<long>(b,n-i);const float*in[2]={L+i,R+i};float*o[2]={oL+i,oR+i};P.process(in,o,m);if(trace){trace[i]=r.traceGain;trace3[i]=r.traceSafety;}}
+  for(long i=0;i<n;i+=b){int m=(int)std::min<long>(b,n-i);const float*in[2]={L+i,R+i};float*o[2]={oL+i,oR+i};if(i>n/2&&i-b<=n/2)P.meterSat=0;P.process(in,o,m);if(i<n*9/10)gSatMeter=P.meterSat;if(trace){trace[i]=r.traceGain;trace3[i]=r.traceSafety;}} 
   gClamped=r.clamped; return P.latency();}
+extern "C" double satmeter(){return gSatMeter;}
 // so a saturacao, sem o limiter
 extern "C" void satrun(const float*L,const float*R,float*a,float*b,long n,double sr,double amt,int kind,double bite){
   radiolim::Saturator s;s.setKind(kind);s.setBite(bite);s.setAmount(amt);s.prepare(sr);const float*i[2]={L,R};float*o[2]={a,b};s.process(i,o,(int)n);}

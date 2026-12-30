@@ -1,4 +1,4 @@
-# Portadora 0.11
+# Portadora 0.12
 
 Limiter de rádio em banda larga, com um único fader (Drive, 0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -25,6 +25,10 @@ No macOS o build ainda não foi testado.
 
 Use como último plugin do master. Shift+arrastar dá ajuste fino; duplo clique volta a 0.
 No display, as barras L e R mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo; Peak acende quando um pico pede redução nova.
+
+O Drive é o fader horizontal embaixo do display, como o nível de entrada de um tape deck. Duplo clique volta a zero e Shift dá ajuste fino. As teclas acesas à direita são os modos ligados.
+
+A barra % mede a saturação criada: quanto da energia do som não existia na entrada (harmônicos e intermodulação da saturação e dos transformadores), em escala logarítmica de 0,1 a 30%. Ganho e equalização são descontados. Num tom puro de 1 kHz ela coincide com a distorção harmônica total medida por FFT (`test/meter.py`). Não mede a distorção causada pela redução de ganho do limiter.
 
 ### Saturação
 
@@ -168,6 +172,7 @@ Latência em 48 kHz: 408 amostras (8,5 ms), informada ao host.
     python3 test/asym.py                 # modo assimétrico
     python3 test/color.py                # saturação RCA e Além
     python3 test/iron.py                 # transformadores
+    python3 test/meter.py                # medidor de saturação contra FFT
     python3 test/host.py bin/Portadora.vst3   # plugin pronto contra o núcleo (pedalboard)
     python3 test/crackle.py              # estalos em 808, bumbo, órgão e piano elétrico
     python3 test/crackle_music.py pasta/ 3    # estalos em música, no mesmo volume

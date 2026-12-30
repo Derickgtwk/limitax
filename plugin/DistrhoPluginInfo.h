@@ -16,4 +16,4 @@
 #define DISTRHO_UI_DEFAULT_HEIGHT   272
 #define DISTRHO_PLUGIN_VST3_CATEGORIES "Fx|Dynamics|Mastering|Stereo"
 #define DISTRHO_PLUGIN_CLAP_FEATURES   "audio-effect", "limiter", "mastering", "stereo"
-enum { kDrive = 0, kGain, kPeaks, kMode, kOutL, kOutR, kGainPos, kGainNeg, kSat, kSatType, kBite, kParamCount };
+enum { kDrive = 0, kGain, kPeaks, kMode, kOutL, kOutR, kGainPos, kGainNeg, kSat, kSatType, kBite, kIron, kParamCount };

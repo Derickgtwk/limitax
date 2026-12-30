@@ -83,11 +83,12 @@ private:
     OsCoefsT<kSatOS> os; Channel ch[2];
 };
 
-// Saturador + limiter, na ordem do plugin.
+// Saturador, parte linear do ferro de saida, limiter: a ordem do plugin.
 class Portadora {
 public:
-    Saturator sat; RadioLimiter lim;
-    void prepare(double sr) { sat.prepare(sr); lim.prepare(sr); }
+    Saturator sat; RadioLimiter lim; IronTone tone[2];
+    void prepare(double sr) { sat.prepare(sr); lim.prepare(sr); for (auto& t : tone) t.prepare(sr); toneMix = toneTarget; aTone = onePole(30.0, sr); }
+    void setIron(bool on) { toneTarget = on ? 1.0 : 0.0; lim.setIron(on); }
     int latency() const { return sat.latency() + lim.latency(); }
     void process(const float* const* in, float* const* out, int n) {
 #if defined(__SSE2__) || defined(_M_X64)
@@ -97,6 +98,11 @@ public:
             const int m = std::min(kChunk, n - i);
             const float* a[2] = {in[0] + i, in[1] + i}; float* b[2] = {buf[0], buf[1]}; float* o[2] = {out[0] + i, out[1] + i};
             sat.process(a, b, m);
+            for (int k = 0; k < m && (toneMix > 0 || toneTarget > 0); ++k) {
+                if (toneMix == 0) for (auto& t : tone) t.reset();
+                toneMix += aTone * (toneTarget - toneMix); if (std::fabs(toneMix - toneTarget) < 1e-5) toneMix = toneTarget;
+                for (int c = 0; c < 2; ++c) { const double v = std::isfinite(buf[c][k]) ? std::clamp((double)buf[c][k], -1e3, 1e3) : 0.0; buf[c][k] = (float)(v + toneMix * (tone[c].process(v) - v)); }
+            }
             const float* s[2] = {buf[0], buf[1]}; lim.process(s, o, m);
         }
 #if defined(__SSE2__) || defined(_M_X64)
@@ -105,6 +111,6 @@ public:
     }
 private:
     static constexpr int kChunk = 64;
-    float buf[2][kChunk];
+    float buf[2][kChunk]; double toneMix = 0, toneTarget = 0, aTone = 0;
 };
 } // namespace radiolim

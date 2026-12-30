@@ -1,4 +1,4 @@
-# Portadora 0.8
+# Portadora 0.9
 
 Limiter de rádio em banda larga, com um único fader (Drive, 0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -64,11 +64,32 @@ Limites da referência:
 - O ajuste é contra **modelos**, não contra um BA-2A medido. O modelo da 1620 foi conferido com a folha de dados só em 250 V/-8 V, e a primeira válvula trabalha longe disso.
 - A corrente de grade usa uma fórmula genérica. A mordida depende dela. Dividir ou dobrar a constante mudou 2º e 3º em até 0,5 dB.
 - O manual da RCA dá R-3 de 82 k e C-8 de 270 pF; a simulação usou 120 k e 330 pF. A diferença foi de cerca de 1 dB.
-- Os transformadores são ideais: não há saturação do ferro.
+- Os transformadores da simulação são ideais. O ferro de entrada é acrescentado por cima, e a tabela acima foi medida sem ele.
 
 As simulações não estão neste repositório. Os valores de referência estão em `test/ref_rca.json`.
 
 Fontes: manual do RCA BA-2A; Fernández-Cid et al., "Multiband Waveshaping Distortion", DAFx 1999 (dividir antes de distorcer); Geddes e Lee, AES 2003 (THD e IMD não preveem o julgamento do ouvinte, então os números acima não provam qual soa melhor); manual do Empirical Labs FATSO (2º como harmônico mais consonante, harmônicos no grave).
+
+### Ferro
+
+Dois transformadores (`dsp/Iron.hpp`), com papéis diferentes. O núcleo integra a tensão, então o fluxo é proporcional a V/f e só o grave satura. A corrente de magnetização cresce com o cubo do fluxo: as folhas de dados da Sowter dão 0,1% a +28 dBu e 0,5% a +34 dBu em 50 Hz, cinco vezes mais em 6 dB.
+
+- **Entrada:** faz parte do tipo RCA e cresce com a Saturação. É o transformador completo: quando forçado, o grave profundo também perde nível (30 Hz a 75% com a válvula: -2,8 dB). Fica antes da válvula.
+- **Saída (botão Ferro):** ligado ou desligado, como o do SSL Fusion. Desligado, o som é idêntico, amostra a amostra, ao do plugin sem ele. Tem duas partes:
+  - Linear, antes do limiter: peso (+1,5 dB em 30 a 50 Hz), brilho (+0,9 dB em 10 kHz, +1,4 dB em 15 kHz), giro de fase progressivo no agudo e corte subsônico. Os picos que ela muda já entram na conta do ganho.
+  - Saturação, depois do ganho e antes da segurança de pico: só os harmônicos, sem perda de grave.
+
+O 3º harmônico do ferro nasce no cruzamento por zero da onda, não no pico. Por isso ele pode ficar depois do ganho: em três faixas, a segurança final corrigiu no máximo 0,02 dB.
+
+| seno no teto, só harmônicos | 25 Hz | 50 Hz | 100 Hz | 1 kHz |
+|---|---|---|---|---|
+| 3º harmônico | -15 dB | -23 dB | -40 dB | -100 dB |
+
+Com 50 Hz forte junto de 1 kHz, as bandas laterais no médio ficam em -47 dB.
+
+Limites: a lei de saturação vem das folhas de dados, mas a **quantidade** é escolha de projeto, não medida do Fusion nem do BA-2A. O guia da SSL descreve harmônicos no grave, giro de fase no agudo e queda do grave com o nível, sem números. Não há histerese.
+
+Fontes: guia e plugin SSL Fusion Transformer; análise da Sound On Sound do Fusion; folha de dados Sowter 4652; Paiva et al., "Real-Time Audio Transformer Emulation for Virtual Tube Amplifiers", EURASIP 2011.
 
 ## Como funciona
 
@@ -135,6 +156,7 @@ Latência em 48 kHz: 408 amostras (8,5 ms), informada ao host.
     python3 test/check.py                # modo simétrico: pico real, THD, latência, blocos, NaN
     python3 test/asym.py                 # modo assimétrico
     python3 test/color.py                # saturação RCA e Além
+    python3 test/iron.py                 # ferro de entrada e de saída
     python3 test/host.py bin/Portadora.vst3   # plugin pronto contra o núcleo (pedalboard)
     python3 test/crackle.py              # estalos em 808, bumbo, órgão e piano elétrico
     python3 test/crackle_music.py pasta/ 3    # estalos em música, no mesmo volume
@@ -144,7 +166,8 @@ Latência em 48 kHz: 408 amostras (8,5 ms), informada ao host.
 
 - `dsp/RadioLimiter.hpp`: o limiter inteiro, sem dependências.
 - `dsp/ColorEngine.hpp`: os dois algoritmos de saturação.
-- `dsp/Saturator.hpp`: 8x em volta deles, e a ordem saturação, limiter.
+- `dsp/Iron.hpp`: transformadores.
+- `dsp/Saturator.hpp`: 8x em volta da saturação, e a ordem: saturação, tom do ferro, limiter.
 - `plugin/`: casca do plugin e interface.
 - `plugin/PanelShader.hpp`: metal, vidro e luz do painel. O brilho é um bloom gaussiano calculado por fórmula, em luz linear, com exposição no fim.
 - `plugin/font/`: fonte Michroma, licença SIL OFL 1.1.

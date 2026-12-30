@@ -1,4 +1,4 @@
-# Portadora 0.12
+# Portadora 0.13
 
 Limiter de rádio em banda larga, com um único fader (Drive, 0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -24,11 +24,11 @@ No macOS o build ainda não foi testado.
 | Linux | `~/.vst3` | `~/.clap` |
 
 Use como último plugin do master. Shift+arrastar dá ajuste fino; duplo clique volta a 0.
-No display, as barras L e R mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo; Peak acende quando um pico pede redução nova.
+O painel é inspirado nos tape decks do começo dos anos 80. No display, as barras Left e Right mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo; Peak acende quando um pico pede redução nova.
 
-O Drive é o fader horizontal embaixo do display, como o nível de entrada de um tape deck. Duplo clique volta a zero e Shift dá ajuste fino. As teclas acesas à direita são os modos ligados.
+O Drive é o fader horizontal embaixo do display, como o nível de entrada de um tape deck. Duplo clique volta a zero e Shift dá ajuste fino. As teclas verdes acesas são os modos ligados.
 
-A barra % mede a saturação criada: quanto da energia do som não existia na entrada (harmônicos e intermodulação da saturação e dos transformadores), em escala logarítmica de 0,1 a 30%. Ganho e equalização são descontados. Num tom puro de 1 kHz ela coincide com a distorção harmônica total medida por FFT (`test/meter.py`). Não mede a distorção causada pela redução de ganho do limiter.
+A barra e o número de saturação mostram a saturação criada: quanto da energia do som não existia na entrada (harmônicos e intermodulação da saturação e dos transformadores), em escala logarítmica de 0,1 a 30%. Ganho e equalização são descontados. Num tom puro de 1 kHz ela coincide com a distorção harmônica total medida por FFT (`test/meter.py`). Não mede a distorção causada pela redução de ganho do limiter.
 
 ### Saturação
 
@@ -185,7 +185,7 @@ Latência em 48 kHz: 408 amostras (8,5 ms), informada ao host.
 - `dsp/Iron.hpp`: transformadores.
 - `dsp/Saturator.hpp`: 8x em volta da saturação, e a ordem: transformador de entrada, saturação, limiter.
 - `plugin/`: casca do plugin e interface.
-- `plugin/PanelShader.hpp`: metal, vidro e luz do painel. O brilho é um bloom gaussiano calculado por fórmula, em luz linear, com exposição no fim.
+- `plugin/PanelShader.hpp`: vidro, alumínio e luz do painel. O brilho é um bloom gaussiano calculado por fórmula, em luz linear, com exposição no fim.
 - `plugin/font/`: fonte Michroma, licença SIL OFL 1.1.
 - `test/`: testes e medições.
 - `dpf/`: [DISTRHO Plugin Framework](https://github.com/DISTRHO/DPF), licença ISC, como submódulo.

@@ -11,14 +11,14 @@ uniform vec4 view;           // origem x, origem y (topo), escala
 uniform float fader;         // x do cap do Drive
 uniform vec4 extra;          // tipo Alem (0 a 1), mordida (0 a 1), saturacao ligada, livre
 uniform vec4 lamps;          // assimetrico, picos, saturacao (0 a 1), tempo
-uniform float digits[21];    // 7 segmentos x 3, com persistencia
+uniform vec3 rowsX[5];       // x do primeiro segmento, numero de segmentos, primeiro vermelho
+uniform float digits[42];    // 7 segmentos x 3 digitos x 2 mostradores, com persistencia
 uniform float rowsY[5];
 uniform float rowsH[5];
 
-const vec4 WIN = vec4(64.0, 22.0, 664.0, 198.0);   // janela do display: x0 y0 x1 y1
-const float FY = 231.0;                            // eixo do fader de Drive
-const vec3 TEAL = vec3(0.10, 1.00, 0.72);
-const vec3 RED  = vec3(1.00, 0.13, 0.035);
+const float GLASS = 112.0, FY = 215.0;             // fim da faixa de vidro, eixo do fader de Drive
+const vec3 TEAL = vec3(0.40, 0.96, 0.86);          // fosforo sem filtro, quase branco
+const vec3 RED  = vec3(1.00, 0.10, 0.030);
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float noise1(float x, float s) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(vec2(i, s)), hash(vec2(i + 1.0, s)), f); }
@@ -39,170 +39,155 @@ vec2 light(vec2 p, float s, float sigma) {
 vec3 tint(vec2 l) { return TEAL * l.x + RED * l.y; }
 
 float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); return length(p - a - d * t); }
-vec2 readout(vec2 p) {
-    p = (p - vec2(604.0, 220.0)) / 0.54 + vec2(628.0, 62.0);       // x = nucleo aceso, y = halo
+vec2 readout(vec2 p, vec2 at, int first) {            // x = nucleo aceso, y = halo
+    const float S = 0.42;
+    p = (p - at) / S;
     vec2 o = vec2(0.0); float ghost = 0.0;
     for (int i = 0; i < 3; ++i) {
-        vec2 q = p - vec2(632.0 + float(i) * 33.0 + (i == 2 ? 7.0 : 0.0), 62.0);
-        q.x += (q.y - 20.0) * 0.12;
+        vec2 q = p - vec2(float(i) * 34.0 + (i == 2 ? 7.0 : 0.0), 0.0);
+        q.x += (q.y - 20.0) * 0.10;
         float d[7];
         d[0] = seg(q, vec2(4.0, 0.0), vec2(18.0, 0.0));  d[1] = seg(q, vec2(22.0, 4.0), vec2(22.0, 16.0));
         d[2] = seg(q, vec2(22.0, 24.0), vec2(22.0, 36.0)); d[3] = seg(q, vec2(4.0, 40.0), vec2(18.0, 40.0));
         d[4] = seg(q, vec2(0.0, 24.0), vec2(0.0, 36.0)); d[5] = seg(q, vec2(0.0, 4.0), vec2(0.0, 16.0));
         d[6] = seg(q, vec2(4.0, 20.0), vec2(18.0, 20.0));
         for (int k = 0; k < 7; ++k) {
-            float on = digits[i * 7 + k];
-            float c = clamp(0.5 - (d[k] - 2.4) * view.z * 0.54, 0.0, 1.0);
+            float on = digits[first + i * 7 + k];
+            float c = clamp(0.5 - (d[k] - 2.3) * view.z * S, 0.0, 1.0);
             o.x += on * c; ghost += c;
-            o.y += on * (0.20 * exp(-d[k] * d[k] / 34.0) + 0.045 * exp(-d[k] / 13.0));
+            o.y += on * (0.17 * exp(-d[k] * d[k] / 40.0) + 0.040 * exp(-d[k] / 16.0));
         }
     }
-    float dot_ = length(p - vec2(692.0, 102.0));
-    o.x += clamp(0.5 - (dot_ - 2.8) * view.z * 0.54, 0.0, 1.0); o.y += 0.2 * exp(-dot_ * dot_ / 34.0);
-    o.x += min(ghost, 1.0) * 0.012;
+    float dot_ = length(p - vec2(63.0, 40.0));
+    o.x += clamp(0.5 - (dot_ - 2.8) * view.z * S, 0.0, 1.0); o.y += 0.2 * exp(-dot_ * dot_ / 34.0);
+    o.x += min(ghost, 1.0) * 0.010;
     return o;
 }
 
-vec3 screw(vec3 c, vec2 p, vec2 at, float ang, vec3 spill) {
-    vec2 q = p - at; float r = length(q); if (r > 13.0) return c;
-    c *= 1.0 - 0.55 * smoothstep(13.0, 8.0, r);
-    float n = 0.5 + 0.5 * dot(normalize(q + 0.001), vec2(-0.5, -0.86));
-    vec3 m = vec3(0.10, 0.105, 0.11) * (0.5 + 1.6 * n * smoothstep(5.0, 8.5, r) + 0.55) + spill * 0.5;
-    vec2 s = vec2(cos(ang) * q.x + sin(ang) * q.y, -sin(ang) * q.x + cos(ang) * q.y);
-    float cross_ = min(max(abs(s.x) - 1.1, abs(s.y) - 5.0), max(abs(s.y) - 1.1, abs(s.x) - 5.0));
-    m *= 1.0 - 0.85 * cover(cross_);
-    return mix(c, m, cover(r - 8.6));
-}
-
-// Tecla iluminada por dentro. A luz dela cai no metal em volta (halo) antes de a tecla ser desenhada.
-const vec3 LAMP = vec3(1.0, 0.36, 0.05);
+// Tecla de plastico leitoso, iluminada por tras. A luz dela cai no metal em volta (halo).
+const vec3 LAMP = vec3(0.25, 1.0, 0.035);
 vec3 halo(vec2 p, vec2 at, vec2 h, float on) {
-    float d = max(box(p, at, h, 3.0), 0.0);
-    return LAMP * on * (0.95 * exp(-d * d / 26.0) + 0.42 * exp(-d / 9.0) + 0.10 * exp(-d / 34.0));
+    float d = max(box(p, at, h, 2.0), 0.0);
+    return LAMP * on * (0.80 * exp(-d * d / 40.0) + 0.42 * exp(-d / 11.0) + 0.12 * exp(-d / 40.0));
 }
-vec3 key(vec3 c, vec2 p, vec2 at, vec2 h, float on, vec3 spill) {
-    float well = box(p, at, h + 2.5, 4.5);
-    c = mix(c, vec3(0.0015) + LAMP * on * 0.55, cover(well));
-    vec2 q = p - at - vec2(0.0, on * 0.8); float d = box(p, at + vec2(0.0, on * 0.8), h, 2.5), y = q.y / h.y;
-    vec3 off = vec3(0.034, 0.036, 0.038) * (1.25 - 0.55 * y) + vec3(0.075) * smoothstep(-0.76, -0.94, y) + spill * 0.16;
-    vec2 g = q / h; float core = exp(-dot(g * vec2(0.62, 0.80), g * vec2(0.62, 0.80)));   // lampada atras do centro
-    vec3 lit = LAMP * (0.55 + 1.75 * core) + vec3(0.55, 0.30, 0.10) * core * core * core + vec3(0.25) * smoothstep(-0.76, -0.94, y);
+vec3 well(vec3 c, vec2 p, vec2 at, vec2 h) {          // moldura preta rebaixada no metal
+    float d = box(p, at, h + 5.0, 2.0);
+    c = mix(c, vec3(0.006), cover(d));
+    c += vec3(0.16, 0.12, 0.09) * smoothstep(1.3, 0.0, abs(d - 0.7)) * smoothstep(0.0, 6.0, p.y - at.y - h.y + 2.0);
+    return c;
+}
+vec3 key(vec3 c, vec2 p, vec2 at, vec2 h, float on) {
+    float d = box(p, at, h, 1.5); if (d > 18.0) return c;
+    vec2 g = (p - at) / h;
+    float edge = smoothstep(0.0, -3.0, d), core = exp(-dot(g * vec2(0.55, 0.62), g * vec2(0.55, 0.62)));
+    vec3 off = vec3(0.34, 0.325, 0.31) * (1.12 - 0.22 * g.y) * (0.72 + 0.28 * edge) + vec3(0.16) * smoothstep(2.2, 0.6, p.y - at.y + h.y);
+    vec3 lit = LAMP * (0.85 + 1.15 * core) + vec3(0.20, 0.10, 0.09) * core + vec3(0.18) * (1.0 - edge);
+    c += LAMP * on * 0.5 * exp(-max(d, 0.0) / 3.0) * step(0.0, d);
     return mix(c, mix(off, lit, on), cover(d));
 }
-// Trilho com filamento e cap pequeno: Saturacao e Mordida.
-vec3 slider(vec3 c, vec2 p, float y, float v, float hot, vec3 spill) {
-    float x0 = 762.0, x1 = 876.0, hs = mix(x0, x1, v), rail = box(p, vec2(819.0, y), vec2(61.0, 2.6), 2.6);
-    c *= 1.0 - 0.45 * smoothstep(4.0, 0.0, rail); c = mix(c, vec3(0.0015) + spill * 0.05, cover(rail));
-    if (v > 0.0) {
-        float heat = (0.35 + 0.65 * v) * hot, wire = box(p, vec2((x0 - 3.0 + hs) * 0.5, y), vec2((hs - x0 + 3.0) * 0.5, 1.3), 1.3);
-        c += vec3(1.0, 0.30, 0.04) * heat * (4.5 * cover(wire) + 0.22 * exp(-max(wire, 0.0) / 5.0) + 0.05 * exp(-max(wire, 0.0) / 20.0));
-    }
+// Trilho preto com fita de luz e cap de plastico: Saturacao e Mordida.
+vec3 slider(vec3 c, vec2 p, float x0, float y, float v, float hot) {
+    float x1 = x0 + 186.0, hs = mix(x0, x1, v), rail = box(p, vec2((x0 + x1) * 0.5, y), vec2(103.0, 7.0), 1.5);
+    if (rail > 60.0) return c;
+    float glow = v > 0.0 ? (0.45 + 0.55 * v) * hot : 0.0, wire = box(p, vec2((x0 - 6.0 + hs) * 0.5, y), vec2((hs - x0 + 6.0) * 0.5, 2.2), 0.8);
+    c += LAMP * glow * 0.30 * exp(-max(wire, 0.0) / 9.0);
+    c = mix(c, vec3(0.006), cover(rail)); c += vec3(0.16, 0.12, 0.09) * smoothstep(1.2, 0.0, abs(rail - 0.7)) * step(y, p.y);
+    c += LAMP * glow * (2.0 * cover(wire) + 0.20 * exp(-max(wire, 0.0) / 3.0));
     vec2 q = p - vec2(hs, y);
-    c *= 1.0 - 0.65 * smoothstep(7.0, -3.0, box(p, vec2(hs + 2.0, y + 4.0), vec2(8.0, 9.0), 3.0));
-    vec3 k = vec3(0.060) * (1.0 - 0.5 * q.x / 8.0) * (1.15 - 0.35 * q.y / 10.0) + spill * 0.4;
-    k += vec3(1.0, 0.30, 0.04) * v * hot * 0.30 * smoothstep(-1.0, -8.0, q.x);
-    k = mix(k, vec3(0.62, 0.60, 0.54), cover(abs(q.x) - 1.0));
-    return mix(c, k, cover(box(p, vec2(hs, y), vec2(8.0, 9.5), 2.0)));
+    c *= 1.0 - 0.60 * smoothstep(7.0, -3.0, box(p, vec2(hs + 2.0, y + 4.0), vec2(8.0, 11.0), 2.0));
+    vec3 k = vec3(0.030, 0.029, 0.030) * (1.25 - 0.55 * q.y / 11.0) + vec3(0.10) * smoothstep(-8.6, -10.6, q.y) + LAMP * glow * 0.16 * smoothstep(-3.0, -8.0, q.x);
+    k = mix(k, vec3(0.80, 0.78, 0.72), cover(abs(q.x) - 1.0));
+    return mix(c, k, cover(box(p, vec2(hs, y), vec2(8.0, 11.5), 1.5)));
 }
 
 void main() {
     vec2 p = vec2(gl_FragCoord.x - view.x, view.y - gl_FragCoord.y) / view.z;
-    if (p.x < 0.0 || p.x > 980.0 || p.y < 0.0 || p.y > 272.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-
+    if (p.x < 0.0 || p.x > 980.0 || p.y < 0.0 || p.y > 292.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
     vec2 l3 = light(p, 3.0, 32.0), l4 = light(p, 4.0, 100.0);
-    vec3 spill = tint(l3) * 0.20 + tint(l4) * 0.42 + TEAL * 0.010 * exp(-length((p - vec2(634.0, 231.0)) / vec2(60.0, 40.0)));
+    vec3 spill = tint(l3) * 0.10 + tint(l4) * 0.22, c;
 
-    // aluminio escovado preto: riscos horizontais longos, luz de cima
-    float grain = noise1(p.x * 0.035 + hash(vec2(floor(p.y * 1.5), 3.0)) * 50.0, floor(p.y * 1.5)) * 0.6 + hash(vec2(floor(p.x * 0.4), floor(p.y * 2.0))) * 0.4;
-    float sheen = 0.75 + 0.55 * exp(-pow((p.x - 300.0 - (p.y - 100.0) * 0.6) / 260.0, 2.0)) + 0.25 * exp(-pow((p.x - 870.0) / 120.0, 2.0));
-    vec3 c = vec3(0.0185, 0.0192, 0.0208) * sheen * (0.72 + 0.56 * grain) * (1.18 - 0.36 * p.y / 272.0);
-    c += spill * (0.16 + 0.34 * grain);                          // o display ilumina os riscos do metal
-    c += vec3(0.10) * smoothstep(1.6, 0.4, p.y) ; c *= 1.0 - 0.75 * smoothstep(270.0, 272.0, p.y);
+    if (p.y < GLASS) {
+        // faixa de vidro preto, de ponta a ponta
+        vec2 l0 = light(p, 0.0, 0.45), l1 = light(p, 1.0, 2.2), l2 = light(p, 2.0, 8.0);
+        vec3 g = vec3(0.0018, 0.0016, 0.0018);
+        // grade de fios azulados que se ve atras do vidro
+        float gx = abs(fract((p.x - 48.0) / 12.0 + 0.5) - 0.5) * 12.0;
+        float zone = max(max(smoothstep(30.0, 44.0, p.x) * smoothstep(490.0, 476.0, p.x), smoothstep(636.0, 650.0, p.x) * smoothstep(796.0, 782.0, p.x)), smoothstep(804.0, 818.0, p.x) * smoothstep(964.0, 950.0, p.x));
+        g += vec3(0.010, 0.013, 0.030) * smoothstep(0.7, 0.0, gx) * zone * smoothstep(20.0, 30.0, p.y) * smoothstep(100.0, 90.0, p.y);
+        vec3 em = tint(l0) * 1.75 + tint(l1) * 0.36 + tint(l2) * 0.30 + tint(l3) * 0.075 + tint(l4) * 0.022;
+        // linha de pontos sempre acesa: marca a escala mesmo em silencio
+        for (int r = 0; r < 5; ++r) {
+            float n = (p.x - rowsX[r].x) / 6.0; if (n < 0.0 || n >= rowsX[r].y) continue;
+            bool red = floor(n) >= rowsX[r].z, up = r == 0 || r == 2 || r == 4;
+            float bot = rowsY[r] + rowsH[r] - 1.2, top = rowsY[r] + 1.2, y = up == (red && r < 2) ? top : bot;
+            float q = max(abs(fract(n) * 6.0 - 2.1) - 2.1, abs(p.y - y) - 1.0);
+            em += (red ? RED : TEAL) * (0.62 * cover(q) + 0.05 * exp(-max(q, 0.0) / 2.5));
+        }
+        // etiquetas acesas: Left, Peak, Right
+        for (int i = 0; i < 3; ++i) {
+            float b = box(p, vec2(460.0, 42.0 + 18.0 * float(i)), vec2(20.0, 6.5), 0.8);
+            vec3 t = i == 1 ? RED * (0.075 + 1.8 * lamps.y) : TEAL * 0.62;
+            em += t * (cover(b) + 0.28 * exp(-max(b, 0.0) / 4.0) * step(0.0, b) + 0.10 * exp(-max(b, 0.0) / 16.0));
+        }
+        vec2 ro = readout(p, vec2(510.0, 51.0), 0) + readout(p, vec2(576.0, 51.0), 21);
+        g += em + TEAL * (ro.x * 1.55 + ro.y);
+        // reflexos: a sala no vidro, e o painel claro na borda de baixo
+        float room = exp(-pow((p.x - 250.0 - p.y * 1.4) / 150.0, 2.0)) * 0.7 + exp(-pow((p.x - 800.0 - p.y * 1.1) / 90.0, 2.0)) * 0.5;
+        g += vec3(0.0125, 0.0085, 0.0080) * room * (1.0 - 0.45 * p.y / GLASS) + vec3(0.0050) * smoothstep(60.0, 0.0, p.y);
+        g += vec3(0.050, 0.034, 0.025) * smoothstep(GLASS - 9.0, GLASS, p.y);
+        g += vec3(0.16, 0.15, 0.15) * smoothstep(1.8, 0.4, p.y);
+        c = g;
+    } else {
+        // aluminio jateado champanhe, luz de cima
+        float grit = hash(floor(p * 1.6)) * 0.55 + hash(floor(p * vec2(0.55, 0.9)) + 7.0) * 0.45;
+        float sheen = 0.86 + 0.24 * exp(-pow((p.x - 300.0 - (p.y - 200.0) * 0.5) / 270.0, 2.0)) + 0.16 * exp(-pow((p.x - 820.0) / 170.0, 2.0));
+        c = vec3(0.272, 0.174, 0.118) * sheen * (0.955 + 0.09 * grit) * (1.13 - 0.30 * (p.y - GLASS) / 180.0);
+        c += spill * 0.55;
+        // sombra da faixa de vidro, que avanca sobre o painel
+        c *= 1.0 - 0.80 * smoothstep(GLASS + 13.0, GLASS + 3.0, p.y);
+        c = mix(c, vec3(0.045, 0.032, 0.025), smoothstep(GLASS + 4.5, GLASS + 3.5, p.y));
+        c += vec3(0.20, 0.15, 0.12) * smoothstep(1.2, 0.0, abs(p.y - GLASS - 0.8));
 
-    // luz das teclas acesas sobre o metal
-    vec2 kh = vec2(55.0, 13.0), wide = vec2(115.0, 13.0);
-    vec3 keys = halo(p, vec2(745.0, 45.0), kh, 1.0 - lamps.x) + halo(p, vec2(865.0, 45.0), kh, lamps.x)
-              + halo(p, vec2(745.0, 91.0), kh, (1.0 - extra.x) * extra.z) + halo(p, vec2(865.0, 91.0), kh, extra.x * extra.z) + halo(p, vec2(805.0, 131.0), wide, view.w);
-    c += keys * (0.16 + 0.55 * grain); spill += keys * 0.22;
+        vec2 ka = vec2(42.0, 21.0), kb = vec2(33.0, 21.0), one = vec2(40.0, 21.0);
+        float ky = 177.0;
+        vec3 keys = halo(p, vec2(554.0, ky), ka, 1.0 - lamps.x) + halo(p, vec2(639.0, ky), ka, lamps.x)
+                  + halo(p, vec2(740.0, ky), kb, (1.0 - extra.x) * extra.z) + halo(p, vec2(807.0, ky), kb, extra.x * extra.z) + halo(p, vec2(908.0, ky), one, view.w);
+        c += keys * (0.52 + 0.16 * grit) * smoothstep(GLASS + 2.0, GLASS + 16.0, p.y);
+        // junta entre os dois modulos
+        float joint = abs(p.x - 482.0), below = smoothstep(GLASS + 4.0, GLASS + 6.0, p.y);
+        c *= 1.0 - 0.90 * smoothstep(1.7, 0.6, joint) * below; c += vec3(0.10, 0.075, 0.06) * smoothstep(1.0, 0.0, abs(p.x - 484.4)) * below;
+        c = well(c, p, vec2(596.5, ky), vec2(84.5, 21.0)); c = well(c, p, vec2(773.5, ky), vec2(66.5, 21.0)); c = well(c, p, vec2(908.0, ky), one);
+        c = key(c, p, vec2(554.0, ky), ka, 1.0 - lamps.x); c = key(c, p, vec2(639.0, ky), ka, lamps.x);
+        c = key(c, p, vec2(740.0, ky), kb, (1.0 - extra.x) * extra.z); c = key(c, p, vec2(807.0, ky), kb, extra.x * extra.z);
+        c = key(c, p, vec2(908.0, ky), one, view.w);
+        c = slider(c, p, 518.0, 254.0, lamps.z, 1.0);
+        c = slider(c, p, 757.0, 254.0, extra.y, step(0.001, lamps.z));
 
-    // orelhas do rack
-    float ear = min(abs(p.x - 46.0), abs(p.x - 934.0));
-    c *= 1.0 - 0.7 * smoothstep(1.4, 0.3, ear); c += vec3(0.03) * smoothstep(1.0, 0.0, abs(ear - 2.0));
-    vec2 e = vec2(p.x < 490.0 ? 23.0 : 957.0, p.y < 136.0 ? 42.0 : 230.0);
-    float hole = box(p, e, vec2(14.0, 8.5), 8.5);
-    c = mix(c, vec3(0.002) + vec3(0.05) * smoothstep(-2.0, 0.0, hole) * step(e.y, p.y), cover(hole));
-    c = screw(c, p, e, p.x < 490.0 ? 0.5 + e.y * 0.01 : 1.1 - e.y * 0.013, spill);
-
-    // janela do display
-    vec2 wc = vec2(WIN.x + WIN.z, WIN.y + WIN.w) * 0.5, wh = vec2(WIN.z - WIN.x, WIN.w - WIN.y) * 0.5;
-    float w = box(p, wc, wh, 5.0);
-    float bez = box(p, wc, wh + 5.0, 8.0);
-    float up = clamp((p.y - wc.y) / wh.y, -1.0, 1.0);
-    vec3 bevel = vec3(0.010) + vec3(0.075) * smoothstep(0.6, 1.0, up) + spill * 0.85;
-    c = mix(c, bevel, cover(bez));
-    if (w < 1.0) {
-        vec2 l0 = light(p, 0.0, 0.7), l1 = light(p, 1.0, 2.5), l2 = light(p, 2.0, 9.0);
-        vec3 g = vec3(0.0016, 0.0030, 0.0030);
-        // anodos apagados e malha da grade
-        float cell = fract((p.x - 104.0) / 12.0);
-        for (int r = 0; r < 5; ++r)
-            if (p.x > 104.0 && p.x < 584.0 && p.y > rowsY[r] && p.y < rowsY[r] + rowsH[r] && cell < 0.80) g += vec3(0.0060, 0.0100, 0.0092);
-        vec2 hx = vec2(p.x + p.y * 0.577, p.y * 1.155) * 0.55;
-        float mesh = 1.0 - 0.10 * step(0.80, max(fract(hx.x), fract(hx.y)));
-        vec3 em = tint(l0) * 1.55 * mesh + tint(l1) * 0.42 + tint(l2) * 0.42 + tint(l3) * 0.34 + tint(l4) * 0.30;
-        float pk = box(p, vec2(624.0, 124.0), vec2(25.0, 8.0), 2.0);
-        em += RED * (lamps.y * (1.8 * cover(abs(pk + 1.2) - 1.2) + 0.55 * exp(-pk * pk / 30.0) + 0.24 * exp(-abs(pk) / 22.0)));
-        g += em;
-        // filamentos: fios finos e quentes na frente dos anodos
-        for (int i = 0; i < 4; ++i) { float fy = 38.0 + float(i) * 47.0; g += vec3(0.055, 0.013, 0.002) * exp(-pow((p.y - fy) / 0.55, 2.0)); }
-        // vidro: reflexo da sala e reflexo interno do proprio brilho, deslocado
-        float refl = smoothstep(0.0, 1.0, 1.0 - (p.y - WIN.y) / 62.0 - (p.x - WIN.x) * 0.00055);
-        g += vec3(0.0085, 0.0095, 0.0110) * refl;
-        g += tint(light(p - vec2(3.0, 6.0), 1.0, 2.5)) * 0.030;
-        g *= 1.0 - 0.55 * smoothstep(-7.0, 0.0, w);
-        c = mix(c, g, cover(w));
+        // fader de Drive: fenda preta larga e cap de plastico preto
+        float slot = box(p, vec2(240.0, FY), vec2(214.0, 11.0), 2.0);
+        c = mix(c, vec3(0.006) + vec3(0.010) * smoothstep(-8.0, 0.0, p.y - FY), cover(slot));
+        c += vec3(0.20, 0.15, 0.11) * smoothstep(1.4, 0.0, abs(slot - 0.8)) * smoothstep(FY, FY + 8.0, p.y);
+        c = mix(c, vec3(0.0008), cover(box(p, vec2(240.0, FY), vec2(206.0, 2.0), 2.0)));
+        vec2 fc = vec2(fader, FY);
+        c *= 1.0 - 0.70 * smoothstep(13.0, -5.0, box(p, fc + vec2(4.0, 8.0), vec2(19.0, 21.0), 4.0));
+        float cap = box(p, fc, vec2(19.0, 22.0), 2.5);
+        if (cap < 1.0) {
+            vec2 q = p - fc; float v = q.x / 19.0;
+            float slope = v < -0.60 ? -1.0 : (v > 0.60 ? 1.0 : v * 0.5);         // chanfros e concavidade
+            float ridge = 0.72 + 0.28 * smoothstep(0.20, 0.55, abs(fract(q.x / 2.8) - 0.5));
+            vec3 k = vec3(0.034, 0.033, 0.034) * (1.0 - 0.60 * slope) * (abs(v) < 0.60 ? ridge : 1.2) * (1.20 - 0.40 * q.y / 22.0);
+            k += vec3(0.11) * smoothstep(-19.5, -21.5, q.y) + spill * 0.35;
+            k = mix(k, vec3(0.85, 0.83, 0.78), cover(abs(q.x) - 1.2));
+            c = mix(c, k, cover(cap));
+        }
+        c *= 1.0 - 0.65 * smoothstep(289.0, 292.0, p.y);
     }
-
-    // fader de Drive: trilho largo, embaixo do display, como o nivel de entrada de um deck
-    float bed = box(p, vec2(344.0, FY), vec2(262.0, 15.0), 3.0);
-    c = mix(c, c * 0.42 + spill * 0.02, cover(bed)); c += vec3(0.035) * smoothstep(1.2, 0.0, abs(bed)) * smoothstep(FY, FY + 10.0, p.y);
-    float slot = box(p, vec2(344.0, FY), vec2(252.0, 3.0), 3.0);
-    c = mix(c, vec3(0.0015) + spill * 0.05, cover(slot));
-    c += vec3(0.05) * smoothstep(1.0, 0.0, abs(slot - 0.8)) * step(FY, p.y);
-    vec2 fc = vec2(fader, FY);
-    float sh = box(p, fc + vec2(4.0, 7.0), vec2(23.0, 13.0), 5.0);
-    c *= 1.0 - 0.72 * smoothstep(12.0, -4.0, sh);
-    float cap = box(p, fc, vec2(23.0, 13.5), 3.0);
-    if (cap < 1.0) {
-        vec2 q = p - fc; float v = q.x / 23.0;
-        float slope = v < -0.66 ? -1.0 : (v > 0.66 ? 1.0 : v * 0.55);          // chanfros e concavidade
-        float ridge = 0.80 + 0.20 * smoothstep(0.25, 0.60, abs(fract(q.x / 3.0) - 0.5));
-        float lum = 0.062 * (1.0 - 0.55 * slope) * (abs(v) < 0.66 ? ridge : 1.15) * (1.15 - 0.30 * q.y / 13.0);
-        vec3 k = vec3(lum) * vec3(1.0, 1.01, 1.04);
-        float side = smoothstep(4.0, -13.0, q.y);
-        k += spill * (0.30 + 1.9 * side * side);                                 // luz do display na borda de cima
-        k = mix(k, vec3(0.62, 0.60, 0.54) + spill * 1.2, cover(abs(q.x) - 1.1));
-        c = mix(c, k, cover(cap));
-    }
-    // mostrador do Drive, ao lado do fader
-    float mini = box(p, vec2(639.0, FY), vec2(25.0, 15.0), 3.0);
-    if (mini < 14.0) {
-        vec2 ro = readout(p);
-        c = mix(c, vec3(0.010) + vec3(0.06) * smoothstep(FY + 8.0, FY + 17.0, p.y), cover(mini - 2.0));
-        c = mix(c, vec3(0.0016, 0.0030, 0.0030) + TEAL * (ro.x * 1.7 + ro.y), cover(mini));
-        c += TEAL * ro.y * 0.05 * step(0.0, mini);
-    }
-
-    c = key(c, p, vec2(745.0, 45.0), kh, 1.0 - lamps.x, spill); c = key(c, p, vec2(865.0, 45.0), kh, lamps.x, spill);
-    c = key(c, p, vec2(745.0, 91.0), kh, (1.0 - extra.x) * extra.z, spill); c = key(c, p, vec2(865.0, 91.0), kh, extra.x * extra.z, spill);
-    c = key(c, p, vec2(805.0, 131.0), wide, view.w, spill);
-    c = slider(c, p, 170.0, lamps.z, 1.0, spill);
-    c = slider(c, p, 199.0, extra.y, step(0.001, lamps.z), spill);
+    float side = min(p.x, 980.0 - p.x); c *= 1.0 - 0.55 * smoothstep(3.0, 0.0, side);
 
     // olho: brilho forte satura para o branco
     c *= 1.55;
     float hot = max(c.r, max(c.g, c.b));
-    c = mix(c, vec3(hot), 0.34 * smoothstep(1.8, 7.0, hot));
+    c = mix(c, vec3(hot), 0.30 * smoothstep(1.8, 7.0, hot));
     c = 1.0 - exp(-c);
     c = pow(c, vec3(1.0 / 2.2));
     c += (hash(gl_FragCoord.xy + lamps.w) - 0.5) / 255.0;                        // dither contra faixas

@@ -7,16 +7,17 @@
 #include <cstdio>
 START_NAMESPACE_DISTRHO
 
-// Painel de rack 3U: display fluorescente (VFD) no centro, um fader. Grade de 980 x 272.
+// Painel no espirito dos tape decks do comeco dos anos 80: faixa de vidro preto com display
+// fluorescente, aluminio champanhe, teclas leitosas iluminadas. Grade de 980 x 292.
 class PortadoraUI : public UI {
-    static constexpr float W = 980, H = 272, FX0 = 104, FX1 = 584, FY = 231, MAXDB = 24;      // Drive
-    static constexpr float SX = 762, SW = 114, SY = 170, BX = 762, BW = 114, BY = 199;         // Saturacao, Mordida
-    static constexpr float KL = 745, KR = 865, KW = 55, KH = 13, K1 = 45, K2 = 91, K3 = 131, KC = 805, KWIDE = 115; // teclas
+    static constexpr float W = 980, H = 292, FX0 = 48, FX1 = 432, FY = 215, MAXDB = 24;       // Drive, 16 px por dB
+    static constexpr float SX = 518, BX = 757, SW = 186, BW = 186, SY = 254, BY = 254;         // Saturacao, Mordida
+    static constexpr float KY = 177, KH = 21, KW = 42, KW2 = 33, K1L = 554, K1R = 639, K2L = 740, K2R = 807, K3 = 908, K3W = 40; // teclas
     static constexpr int SEGS = GlPanel::kSegs;
 public:
     PortadoraUI() : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT) {
         createFontFromMemory("michroma", kMichroma, sizeof kMichroma, false);
-        setGeometryConstraints(735, 204, true);
+        setGeometryConstraints(735, 219, true);
         last = Clock::now();
     }
 protected:
@@ -52,52 +53,57 @@ protected:
         save(); translate(ox, oy); scale(k, k);
         if (!lit) plain();
         fontFace("michroma");
-        const Color print(188, 190, 186), teal(140, 255, 220), warm(255, 146, 108);
-
-        // serigrafia do painel
+        const Color print(250, 244, 236), grey(176, 172, 168), teal(206, 255, 246), warm(255, 120, 84);
         char b[16];
-        fillColor(print); textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-        fontSize(17); textLetterSpacing(2.2f); text(KC, 234, "PORTADORA", nullptr);
-        fontSize(9.3f); textLetterSpacing(0.3f); text(KC, 251, "Limiter de banda larga", nullptr);
-        text(KC, 24, "Limiter", nullptr); text(KC, 68, "Saturação", nullptr);
-        for (int side = -1; side <= 1; side += 2) for (float y : {24.f, 68.f}) { beginPath(); rect(side < 0 ? KC - 114 : KC + 40, y - 0.5f, 74, 1); fillColor(Color(188, 190, 186, 0.45f)); fill(); }
-        fillColor(print); textAlign(ALIGN_RIGHT | ALIGN_MIDDLE); text(FX0 - 27, FY, "Drive", nullptr);
-        textAlign(ALIGN_LEFT | ALIGN_MIDDLE); text(688, SY, "Saturação", nullptr);
+
+        // serigrafia no vidro
+        fillColor(Color(226, 222, 216)); textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
+        fontSize(12.5f); textLetterSpacing(1.6f); text(47, 17, "PORTADORA", nullptr);
+        fillColor(grey); fontSize(8.f); textLetterSpacing(0.5f); text(178, 17.5f, "Limiter estéreo", nullptr);
+        textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
+        text(384, 17.5f, "Nível de saída", nullptr);
+        text(529, 34, "Drive dB", nullptr); text(595, 34, "Satur. %", nullptr);
+        text(716, 17.5f, "Redução de ganho", nullptr); text(884, 17.5f, "Saturação criada", nullptr);
+
+        // letras acesas: escalas entre as barras
+        static const struct { int seg; const char* t; } lev[] = {{0, "-40"}, {8, "-30"}, {18, "-20"}, {26, "-15"}, {35, "-10"}, {42, "-7"}, {48, "-5"}, {54, "-3"}, {60, "-1"}, {64, "0"}};
+        for (const auto& m : lev) glow(48.f + 6 * m.seg + (m.seg == 0 ? 9 : m.seg == 64 ? -4 : 0), 60, 9.f, m.t, m.seg >= 54 ? warm : teal);
+        for (int d : {0, 3, 6, 9, 12, 18}) { std::snprintf(b, sizeof b, "%d", d); glow(650.f + 132 * d / 18.f + (d == 0 ? 3 : d == 18 ? -6 : 0), 60, 9.f, b, warm); }
+        glow(640, 41, 9.f, "+", warm); glow(640, 78, 9.f, "-", warm);
+        static const struct { float seg; const char* t; } pct[] = {{0, "0.1"}, {8.9f, "1"}, {13.1f, "3"}, {17.8f, "10"}, {22, "30"}};
+        for (const auto& m : pct) glow(818.f + 6 * m.seg + (m.seg == 0 ? 8 : m.seg == 22 ? -6 : 0), 60, 9.f, m.t, m.seg > 17 ? warm : teal);
+        glow(884, 78, 9.f, "%", teal, 0.7f);
+        fontBlur(0); fontSize(8.f); textLetterSpacing(0.3f); fillColor(Color(6, 22, 20)); text(460, 42.5f, "LEFT", nullptr); text(460, 78.5f, "RIGHT", nullptr);
+        { const float on = std::min(1.f, st.peak); fillColor(Color(1.f - 0.80f * on, 0.50f - 0.48f * on, 0.38f - 0.38f * on)); text(460, 60.5f, "PEAK", nullptr); }
+
+        // serigrafia no metal, com os colchetes do deck
+        fillColor(print); fontSize(11.f); textLetterSpacing(0.8f); text(240, 148, "Drive", nullptr);
+        bracket(48, 432, 240, 26, 148, 6);
+        fontSize(10.f); textLetterSpacing(0.5f); textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
+        text(507, 140, "Limiter", nullptr); text(702, 140, "Saturação", nullptr); text(863, 140, "Transformador", nullptr);
+        text(507, 230, "Saturação", nullptr); { Color c = print; if (sat <= 0) c.alpha = 0.45f; fillColor(c); } text(746, 230, "Mordida", nullptr);
+        textAlign(ALIGN_RIGHT | ALIGN_MIDDLE);
+        std::snprintf(b, sizeof b, "%d%%", (int)std::lround(bite)); text(953, 230, b, nullptr);
         if (sat > 0) std::snprintf(b, sizeof b, "%d%%", std::max(1, (int)std::lround(sat))); else std::snprintf(b, sizeof b, "Off");
-        text(SX + SW + 14, SY, b, nullptr);
-        { Color c = print; if (sat <= 0) c.alpha = 0.4f; fillColor(c); text(688, BY, "Mordida", nullptr); std::snprintf(b, sizeof b, "%d%%", (int)std::lround(bite)); text(BX + BW + 14, BY, b, nullptr); }
-        // escala do Drive
-        fillColor(print); fontSize(8.f); textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
+        fillColor(print); text(714, 230, b, nullptr);
+        textAlign(ALIGN_CENTER | ALIGN_MIDDLE); fontSize(10.f); textLetterSpacing(0.2f);
         for (int d = 0; d <= 24; ++d) {
             const float x = xOf((float)d); const bool major = d % 3 == 0;
-            beginPath(); rect(x - 0.5f, FY + 17, 1, major ? 5 : 3); fillColor(Color(188, 190, 186, major ? 1.f : 0.5f)); fill();
-            if (major) { std::snprintf(b, sizeof b, "%d", d); fillColor(print); text(x, FY + 27, b, nullptr); }
+            beginPath(); rect(x - 0.6f, FY - (major ? 33 : 30), 1.2f, major ? 7 : 4); fillColor(Color(250, 244, 236, major ? 1.f : 0.65f)); fill();
+            if (major) { std::snprintf(b, sizeof b, "%d", d); fillColor(print); text(x, FY - 42, b, nullptr); }
         }
-        // legendas das teclas: claras quando apagadas, escuras contra a luz quando acesas
-        const float lamp = 0.30f + 0.70f * st.satOn;
-        legend(KL, K1, "Simétrico", 1 - st.asym); legend(KR, K1, "Assimétrico", st.asym);
-        legend(KL, K2, "RCA", (1 - st.type) * lamp); legend(KR, K2, "Além", st.type * lamp); legend(KC, K3, "Transformador", st.iron);
-
-        // letras acesas do display
-        textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-        const Color amber(255, 196, 120);
-        glow(84, 46, 10, "L", teal); glow(84, 66, 10, "R", teal); glow(84, 103, 10, "+", warm); glow(84, 115, 10, "-", warm); glow(84, 157, 10, "%", amber);
-        static const struct { int seg; const char* t; } lev[] = {{0, "-40"}, {5, "-30"}, {11, "-20"}, {16, "-15"}, {22, "-10"}, {26, "-7"}, {30, "-5"}, {34, "-3"}, {38, "-1"}, {40, "0"}};
-        for (const auto& m : lev) glow(104.f + 12 * m.seg - (m.seg ? 1 : -6), 82, 9.f, m.t, m.seg >= 34 ? warm : teal);
-        for (int d = 0; d <= 18; d += 3) { std::snprintf(b, sizeof b, "%d", d); glow(104.f + 24 * d + (d ? -1 : 4), 130, 9.f, b, warm); }
-        static const struct { int seg; const char* t; } pct[] = {{0, "0.1"}, {8, "0.3"}, {16, "1"}, {24, "3"}, {32, "10"}, {40, "30"}};
-        for (const auto& m : pct) glow(104.f + 12 * m.seg + (m.seg ? -1 : 7), 174, 9.f, m.t, m.seg >= 32 ? warm : amber);
-        glow(624, 50, 9.f, "Saída", teal); glow(624, 62, 8.f, "dB", teal, 0.7f); glow(624, 103, 9.f, "Redução", warm); glow(624, 152, 8.4f, "Saturação", amber); glow(624, 164, 8.f, "criada", amber, 0.7f);
-        glow(624, 124.5f, 9.f, "Peak", st.peak > 0.3f ? Color(255, 226, 208) : warm, 0.35f + 0.65f * std::min(1.f, st.peak));
+        legend(K1L, "Simétrico"); legend(K1R, "Assimétrico"); legend(K2L, "RCA"); legend(K2R, "Além"); legend(K3, st.iron > 0.5f ? "On" : "Off");
         restore();
     }
     bool onMouse(const MouseEvent& e) override {
         if (e.button != 1) return false;
         if (!e.press) { if (satDrag) { satDrag = false; editParameter(kSat, false); return true; } if (biteDrag) { biteDrag = false; editParameter(kBite, false); return true; } if (!drag) return false; drag = false; editParameter(kDrive, false); return true; }
         const float k = scaleNow(), x = ((float)e.pos.getX() - (getWidth() - W * k) / 2) / k, y = ((float)e.pos.getY() - (getHeight() - H * k) / 2) / k;
-        if (std::fabs(y - K1) < KH + 3 && (hit(x, KL) || hit(x, KR))) { choose(kMode, mode, hit(x, KR) ? 1.f : 0.f); return true; }
-        if (std::fabs(y - K2) < KH + 3 && (hit(x, KL) || hit(x, KR))) { choose(kSatType, satType, hit(x, KR) ? 1.f : 0.f); return true; }
-        if (std::fabs(y - K3) < KH + 3 && std::fabs(x - KC) < KWIDE + 3) { choose(kIron, iron, iron > 0.5f ? 0.f : 1.f); return true; }
+        if (std::fabs(y - KY) < KH + 5) {
+            if (hit(x, K1L) || hit(x, K1R)) { choose(kMode, mode, x > (K1L + K1R) / 2 ? 1.f : 0.f); return true; }
+            if (std::fabs(x - (K2L + K2R) / 2) < 2 * KW2 + 6) { choose(kSatType, satType, x > (K2L + K2R) / 2 ? 1.f : 0.f); return true; }
+            if (std::fabs(x - K3) < K3W + 5) { choose(kIron, iron, iron > 0.5f ? 0.f : 1.f); return true; }
+        }
         if (std::fabs(y - BY) < 14 && x > BX - 10 && x < BX + BW + 10) {
             const bool dbl = e.time - lastBite < 300; lastBite = e.time;
             editParameter(kBite, true); biteDrag = true;
@@ -110,10 +116,10 @@ protected:
             if (dbl) setSat(0); else if (std::fabs(x - SX - SW * sat * 0.01f) > 9) setSat((x - SX) / SW * 100);
             lastX = (float)e.pos.getX(); rawSat = sat; return true;
         }
-        if (x < FX0 - 26 || x > FX1 + 26 || std::fabs(y - FY) > 24) return false;
+        if (x < FX0 - 26 || x > FX1 + 26 || std::fabs(y - FY) > 30) return false;
         const bool dbl = e.time - lastClick < 300; lastClick = e.time;
         editParameter(kDrive, true); drag = true;
-        if (dbl) set(0); else if (std::fabs(x - xOf(drive)) > 23) set((x - FX0) / (FX1 - FX0) * MAXDB);
+        if (dbl) set(0); else if (std::fabs(x - xOf(drive)) > 19) set((x - FX0) / (FX1 - FX0) * MAXDB);
         lastX = (float)e.pos.getX(); raw = drive; return true;
     }
     bool onMotion(const MotionEvent& e) override {
@@ -132,8 +138,8 @@ protected:
     }
     bool onScroll(const ScrollEvent& e) override {
         const float k = scaleNow(), x = ((float)e.pos.getX() - (getWidth() - W * k) / 2) / k, y = ((float)e.pos.getY() - (getHeight() - H * k) / 2) / k;
-        if (x > 676 && std::fabs(y - BY) < 15) { editParameter(kBite, true); setBite(bite + (float)e.delta.getY() * ((e.mod & kModifierShift) ? 1.f : 5.f)); editParameter(kBite, false); return true; }
-        if (x > 676 && std::fabs(y - SY) < 15) { editParameter(kSat, true); setSat(sat + (float)e.delta.getY() * ((e.mod & kModifierShift) ? 1.f : 5.f)); editParameter(kSat, false); return true; }
+        if (x > BX - 14 && std::fabs(y - BY) < 30) { editParameter(kBite, true); setBite(bite + (float)e.delta.getY() * ((e.mod & kModifierShift) ? 1.f : 5.f)); editParameter(kBite, false); return true; }
+        if (x > SX - 14 && x < BX - 14 && std::fabs(y - SY) < 30) { editParameter(kSat, true); setSat(sat + (float)e.delta.getY() * ((e.mod & kModifierShift) ? 1.f : 5.f)); editParameter(kSat, false); return true; }
         editParameter(kDrive, true); set(drive + (float)e.delta.getY() * ((e.mod & kModifierShift) ? 0.1f : 0.5f)); editParameter(kDrive, false); return true;
     }
 private:
@@ -144,7 +150,7 @@ private:
     static void phosphor(float& v, float target, float dt) { v += (target - v) * (1 - std::exp(-dt / (target > v ? 0.006f : 0.075f))); if (v < 0.002f) v = 0; }
 
     void step(float dt) {
-        static const float db[] = {-40, -30, -20, -15, -10, -7, -5, -3, -1, 0}, at[] = {0, 5, 11, 16, 22, 26, 30, 34, 38, 40};
+        static const float db[] = {-40, -30, -20, -15, -10, -7, -5, -3, -1, 0}, at[] = {0, 8, 18, 26, 35, 42, 48, 54, 60, 64};
         for (int c = 0; c < 2; ++c) {
             const float v = out[c] + 1.0f; // 0 = teto de -1 dBTP
             float n = 0;
@@ -152,12 +158,12 @@ private:
             const int lit = (int)(n + 0.35f);
             if (lit >= hold[c]) { hold[c] = lit; holdT[c] = 1.2f; } else if ((holdT[c] -= dt) < 0) { hold[c] = std::max(lit, hold[c] - 1); holdT[c] = 0.03f; }
             for (int i = 0; i < SEGS; ++i) phosphor(st.seg[c][i], i < lit ? 1.f + 0.35f * i / SEGS : (i == hold[c] - 1 ? 1.25f : 0.f), dt);
-            const int r = (int)(red[c] * 2 + 0.5f);
+            const int r = (int)(red[c] * 22 / 18 + 0.5f);
             for (int i = 0; i < SEGS; ++i) phosphor(st.seg[2 + c][i], i < r ? 1.f : 0.f, dt);
             if (hold[c] > 0) awake = std::min(awake, 1.f); // o pico retido ainda vai cair
         }
-        { // escala logaritmica: 16 segmentos por decada, de 0,1% a 30%
-            const int lit = made > 0.1f ? std::min((int)SEGS, (int)(16 * std::log10(made / 0.1f) + 0.5f)) : 0;
+        { // escala logaritmica: de 0,1% a 30%
+            const int lit = made > 0.1f ? std::min(22, (int)(8.88f * std::log10(made / 0.1f) + 0.5f)) : 0;
             if (lit >= hold[2]) { hold[2] = lit; holdT[2] = 0.8f; } else if ((holdT[2] -= dt) < 0) { hold[2] = std::max(lit, hold[2] - 1); holdT[2] = 0.03f; }
             for (int i = 0; i < SEGS; ++i) phosphor(st.seg[4][i], i < lit ? 1.f : (i == hold[2] - 1 ? 1.2f : 0.f), dt);
             if (hold[2] > 0) awake = std::min(awake, 1.f);
@@ -166,8 +172,11 @@ private:
         phosphor(st.peak, peaks > 0.3f ? std::min(1.6f, 0.7f + peaks * 0.25f) : 0.f, dt);
         phosphor(st.asym, mode, dt); phosphor(st.iron, iron, dt);
         static const int num[10] = {63, 6, 91, 79, 102, 109, 125, 7, 127, 111};
-        const int t = (int)std::lround(drive * 10), dig[3] = {t / 100, t / 10 % 10, t % 10};
-        for (int d = 0; d < 3; ++d) for (int s = 0; s < 7; ++s) phosphor(st.digit[d * 7 + s], (d || dig[0]) && (num[dig[d]] >> s & 1) ? 1.f : 0.f, dt);
+        shown += (std::min(99.9f, made) - shown) * (1 - std::exp(-dt / 0.25f)); // numero mais calmo que a barra
+        for (int m = 0; m < 2; ++m) {
+            const int t = (int)std::lround((m ? shown : drive) * 10), dig[3] = {t / 100 % 10, t / 10 % 10, t % 10};
+            for (int d = 0; d < 3; ++d) for (int s = 0; s < 7; ++s) phosphor(st.digit[m * 21 + d * 7 + s], num[dig[d]] >> s & 1 ? 1.f : 0.f, dt);
+        }
         st.time = std::fmod(st.time + dt, 61.f);
     }
     void glow(float x, float y, float size, const char* t, Color c, float a = 1) {
@@ -177,29 +186,30 @@ private:
     }
     // Sem shader (driver antigo): mesmo painel, sem luz.
     void plain() {
-        beginPath(); rect(0, 0, W, H); fillColor(Color(38, 40, 42)); fill();
-        beginPath(); rect(64, 22, 600, 176); fillColor(Color(8, 14, 14)); fill();
-        for (int r = 0; r < GlPanel::kRows; ++r) for (int i = 0; i < SEGS; ++i) {
-            const float a = 0.08f + 0.92f * std::min(1.f, st.seg[r][i]);
-            beginPath(); rect(104.f + 12 * i, GlPanel::rowY[r], 9.6f, GlPanel::rowH[r]);
-            fillColor(GlPanel::isRed(r, i) ? Color(1.f, 0.35f, 0.2f, a) : Color(0.4f, 1.f, 0.8f, a)); fill();
-        }
         const auto bar = [this](float x, float y, float w, float h, Color c) { beginPath(); rect(x - w / 2, y - h / 2, w, h); fillColor(c); fill(); };
-        char b[16]; std::snprintf(b, sizeof b, "%.1f", drive); fontFace("michroma"); textAlign(ALIGN_CENTER | ALIGN_MIDDLE); fontSize(14); bar(639, FY, 50, 30, Color(8, 14, 14)); fillColor(Color(120, 255, 214)); text(639, FY, b, nullptr);
-        bar(344, FY, 504, 6, Color(8, 8, 8)); bar(xOf(drive), FY, 46, 27, Color(90, 92, 94)); bar(xOf(drive), FY, 2, 27, Color(230, 226, 214));
-        const Color dark(46, 48, 50), lit(230, 120, 40);
-        bar(KL, K1, 2 * KW, 2 * KH, mode < 0.5f ? lit : dark); bar(KR, K1, 2 * KW, 2 * KH, mode < 0.5f ? dark : lit);
-        bar(KL, K2, 2 * KW, 2 * KH, satType < 0.5f ? lit : dark); bar(KR, K2, 2 * KW, 2 * KH, satType < 0.5f ? dark : lit); bar(KC, K3, 2 * KWIDE, 2 * KH, iron > 0.5f ? lit : dark);
-        bar(SX + SW / 2, SY, SW, 4, Color(8, 8, 8)); bar(SX + SW * sat * 0.01f, SY, 16, 19, Color(200, 120, 70)); bar(BX + BW / 2, BY, BW, 4, Color(8, 8, 8)); bar(BX + BW * bite * 0.01f, BY, 16, 19, Color(200, 120, 70));
+        const Color black(16, 15, 16), dark(204, 198, 192), lit(150, 240, 60), white(250, 244, 236);
+        bar(W / 2, H / 2, W, H, Color(152, 126, 108)); bar(W / 2, 56, W, 112, black);
+        for (int r = 0; r < GlPanel::kRows; ++r) for (int i = 0; i < GlPanel::count(r); ++i) {
+            const float a = 0.15f + 0.85f * std::min(1.f, st.seg[r][i]);
+            beginPath(); rect(GlPanel::rowX[r * 3] + GlPanel::kPitch * i, GlPanel::rowY[r], GlPanel::kLit, GlPanel::rowH[r]);
+            fillColor(GlPanel::isRed(r, i) ? Color(1.f, 0.35f, 0.2f, a) : Color(0.75f, 1.f, 0.95f, a)); fill();
+        }
+        for (int i = 0; i < 3; ++i) bar(460, 42 + 18 * i, 40, 13, i == 1 ? Color(170, 50, 30) : Color(170, 215, 208));
+        char b[16]; fontFace("michroma"); textAlign(ALIGN_CENTER | ALIGN_MIDDLE); fontSize(14); fillColor(Color(206, 255, 246));
+        std::snprintf(b, sizeof b, "%.1f", drive); text(529, 60, b, nullptr); std::snprintf(b, sizeof b, "%.1f", shown); text(595, 60, b, nullptr);
+        bar(240, FY, 428, 22, black); bar(xOf(drive), FY, 38, 44, Color(50, 49, 50)); bar(xOf(drive), FY, 2.4f, 44, white);
+        const auto keyAt = [&](float x, float hw, bool on) { bar(x, KY, 2 * hw + 8, 2 * KH + 8, black); bar(x, KY, 2 * hw, 2 * KH, on ? lit : dark); };
+        keyAt(K1L, KW, mode < 0.5f); keyAt(K1R, KW, mode > 0.5f); keyAt(K2L, KW2, satType < 0.5f); keyAt(K2R, KW2, satType > 0.5f); keyAt(K3, K3W, iron > 0.5f);
+        for (int i = 0; i < 2; ++i) { const float x0 = i ? BX : SX, v = (i ? bite : sat) * 0.01f; bar(x0 + SW / 2, SY, SW + 20, 14, black); bar(x0 + SW * v / 2, SY, SW * v, 4, lit); bar(x0 + SW * v, SY, 16, 23, Color(50, 49, 50)); bar(x0 + SW * v, SY, 2, 23, white); }
     }
     float scaleNow() const { return std::min(getWidth() / W, getHeight() / H); }
     static float xOf(float d) { return FX0 + d / MAXDB * (FX1 - FX0); }
     static bool hit(float x, float at) { return std::fabs(x - at) < KW + 3; }
     void choose(uint32_t id, float& now, float v) { if (v == now) return; editParameter(id, true); now = v; setParameterValue(id, v); editParameter(id, false); awake = 0; }
-    void legend(float x, float y, const char* t, float on) {
-        on = std::max(0.f, std::min(1.f, on * 3.3f)); fontSize(9.f); textLetterSpacing(0.5f); textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-        const auto m = [on](float a, float b) { return a + (b - a) * on; };
-        fillColor(Color(m(0.74f, 0.13f), m(0.75f, 0.035f), m(0.73f, 0.f))); text(x, y + on * 0.8f + 0.5f, t, nullptr);
+    void legend(float x, const char* t) { fontSize(9.f); textLetterSpacing(0.2f); textAlign(ALIGN_CENTER | ALIGN_MIDDLE); fillColor(Color(30, 32, 26)); text(x, KY + 0.5f, t, nullptr); }
+    void bracket(float x0, float x1, float mid, float gap, float y, float drop) {
+        fillColor(Color(250, 244, 236, 0.85f)); beginPath();
+        rect(x0, y - 0.5f, mid - gap - x0, 1); rect(mid + gap, y - 0.5f, x1 - mid - gap, 1); rect(x0, y - 0.5f, 1, drop); rect(x1 - 1, y - 0.5f, 1, drop); fill();
     }
     void set(float v) { v = std::max(0.f, std::min(MAXDB, v)); if (v == drive) return; drive = v; awake = 0; setParameterValue(kDrive, v); }
 
@@ -209,7 +219,7 @@ private:
 
     GlPanel gl; GlPanel::State st;
     float drive = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
-    int hold[3] = {0, 0, 0}; float holdT[3] = {0, 0, 0}, made = 0, awake = 0;
+    int hold[3] = {0, 0, 0}; float holdT[3] = {0, 0, 0}, made = 0, shown = 0, awake = 0;
     float raw = 0; uint lastClick = 0; uint lastSat = 0, lastBite = 0; bool drag = false, satDrag = false, biteDrag = false; Clock::time_point last;
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PortadoraUI)
 };

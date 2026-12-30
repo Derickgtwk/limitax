@@ -1,7 +1,9 @@
-# Portadora 0.2
+# Portadora 0.3
 
 Limiter de rádio em banda larga, com um único fader (Drive, 0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
+
+![Painel do Portadora](docs/interface.png)
 
 ## Compilar
 
@@ -22,7 +24,7 @@ No macOS o build ainda não foi testado.
 | Linux | `~/.vst3` | `~/.clap` |
 
 Use como último plugin do master. Shift+arrastar dá ajuste fino; duplo clique volta a 0.
-No medidor, âmbar é a redução do ganho principal e vermelho é o que o clipper e a segurança tiraram dos picos.
+No display, as barras L e R mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo; Peak acende quando o clipper ou a segurança atuam.
 
 ## Como funciona
 
@@ -81,6 +83,7 @@ Latência em 48 kHz: 264 amostras (5,5 ms), informada ao host.
 - Sinal extremo com formato que só cabe no teto deslocado (onda quadrada de 30% a +18 dB) mantém cerca de 3% de DC no modo assimétrico.
 
 - A janela foi testada só no Linux. No Windows emulado (Wine) o áudio passou no pluginval, mas a janela travou, assim como a de um exemplo do DPF.
+- A interface usa um shader OpenGL 2.0. Sem suporte a shader, ela cai para um desenho simples, sem os efeitos de luz.
 - O CLAP compila, mas ainda não foi testado num host.
 
 ## Testes
@@ -95,5 +98,7 @@ Latência em 48 kHz: 264 amostras (5,5 ms), informada ao host.
 
 - `dsp/RadioLimiter.hpp`: o limiter inteiro, sem dependências.
 - `plugin/`: casca do plugin e interface.
+- `plugin/PanelShader.hpp`: metal, vidro e luz do painel. O brilho é um bloom gaussiano calculado por fórmula, em luz linear, com exposição no fim.
+- `plugin/font/`: fonte Michroma, licença SIL OFL 1.1.
 - `test/`: testes e medições.
 - `dpf/`: [DISTRHO Plugin Framework](https://github.com/DISTRHO/DPF), licença ISC, como submódulo.

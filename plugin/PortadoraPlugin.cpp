@@ -10,7 +10,7 @@ protected:
     const char* getDescription() const override { return "Limiter de radio em banda larga, um fader."; }
     const char* getMaker() const override { return "derick"; }
     const char* getLicense() const override { return ""; }
-    uint32_t getVersion() const override { return d_version(0, 2, 0); }
+    uint32_t getVersion() const override { return d_version(0, 3, 0); }
 
     void initAudioPort(bool input, uint32_t index, AudioPort& port) override { port.groupId = kPortGroupStereo; Plugin::initAudioPort(input, index, port); }
     void initParameter(uint32_t i, Parameter& p) override {
@@ -19,6 +19,11 @@ protected:
         case kDrive: p.hints = kParameterIsAutomatable; p.name = "Drive"; p.symbol = "drive"; break;
         case kGain:  p.hints = kParameterIsOutput; p.name = "Gain Reduction"; p.symbol = "gr"; break;
         case kPeaks: p.hints = kParameterIsOutput; p.name = "Peak Reduction"; p.symbol = "peaks"; break;
+        case kOutL: case kOutR:
+            p.hints = kParameterIsOutput; p.ranges.min = p.ranges.def = -60; p.ranges.max = 0;
+            p.name = i == kOutL ? "Output Left" : "Output Right"; p.symbol = i == kOutL ? "out_l" : "out_r"; break;
+        case kGainPos: p.hints = kParameterIsOutput; p.name = "Reduction Positive"; p.symbol = "gr_pos"; break;
+        case kGainNeg: p.hints = kParameterIsOutput; p.name = "Reduction Negative"; p.symbol = "gr_neg"; break;
         case kMode: {
             p.hints = kParameterIsAutomatable | kParameterIsInteger | kParameterIsBoolean; p.name = "Mode"; p.symbol = "mode"; p.unit = "";
             p.ranges.min = 0; p.ranges.def = 0; p.ranges.max = 1;
@@ -27,7 +32,7 @@ protected:
             p.enumValues.count = 2; p.enumValues.restrictedMode = true; p.enumValues.values = v; break; }
         }
     }
-    float getParameterValue(uint32_t i) const override { return i == kDrive ? drive : i == kGain ? mGain : i == kPeaks ? mPeaks : mode; }
+    float getParameterValue(uint32_t i) const override { return i == kDrive ? drive : i == kGain ? mGain : i == kPeaks ? mPeaks : i == kMode ? mode : i < kGainPos ? mOut[i - kOutL] : mHalf[i - kGainPos]; }
     void setParameterValue(uint32_t i, float v) override { if (i == kDrive) drive = v; else if (i == kMode) mode = v; }
 
     void activate() override { prepare(getSampleRate()); }
@@ -38,15 +43,21 @@ protected:
         lim.process(in, out, (int)n);
         // medidor: sobe na hora, cai 20 dB por segundo
         const float fall = (float)(20.0 * n / rate);
-        mGain  = std::min(24.f, std::max((float)lim.meterGain, mGain - fall));
-        mPeaks = std::min(24.f, std::max((float)std::max(lim.meterClip, lim.meterSafety), mPeaks - fall));
+        mGain  = std::min(24.f, std::max((float)lim.meterGain, std::max(0.f, mGain - fall)));
+        mPeaks = std::min(24.f, std::max((float)std::max(lim.meterClip, lim.meterSafety), std::max(0.f, mPeaks - fall)));
+        for (int c = 0; c < 2; ++c) {
+            float pk = 1e-3f; for (uint32_t i = 0; i < n; ++i) pk = std::max(pk, std::fabs(out[c][i]));
+            mOut[c]  = std::min(0.f, std::max(20.f * std::log10(pk), std::max(-60.f, mOut[c] - fall)));
+            mHalf[c] = std::min(24.f, std::max((float)lim.meterHalf[c], std::max(0.f, mHalf[c] - fall)));
+            lim.meterHalf[c] = 0;
+        }
         lim.meterGain = lim.meterClip = lim.meterSafety = 0;
     }
 private:
-    void prepare(double sr) { rate = sr; lim.setAsymmetric(mode > 0.5f); lim.prepare(sr); setLatency((uint32_t)lim.latency()); mGain = mPeaks = 0; }
+    void prepare(double sr) { rate = sr; lim.setAsymmetric(mode > 0.5f); lim.prepare(sr); setLatency((uint32_t)lim.latency()); mGain = mPeaks = mHalf[0] = mHalf[1] = 0; mOut[0] = mOut[1] = -60; }
     radiolim::RadioLimiter lim;
     double rate = 48000;
-    float drive = 0, mode = 0, mGain = 0, mPeaks = 0;
+    float drive = 0, mode = 0, mGain = 0, mPeaks = 0, mOut[2] = {-60, -60}, mHalf[2] = {0, 0};
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PortadoraPlugin)
 };
 Plugin* createPlugin() { return new PortadoraPlugin(); }

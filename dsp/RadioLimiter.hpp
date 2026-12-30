@@ -126,6 +126,7 @@ class RadioLimiter {
 public:
     Params p;
     // medidores (dB, positivos = reducao), maximo desde a ultima leitura
+    double meterHalf[2] = {0, 0}; // semiciclo positivo, negativo
     double meterGain = 0, meterClip = 0, meterSafety = 0;
     double traceGain = 0, traceSafety = 0; // instantaneo, para os testes
 
@@ -164,7 +165,7 @@ public:
         bendNorm = 1.0 / (std::sqrt(1 + p.overlap * p.overlap) - p.overlap);
         aMode = onePole(30.0, sr); mode = modeTarget;
         cancel = 1; gainNow = -1;
-        meterGain = meterClip = meterSafety = 0;
+        meterGain = meterClip = meterSafety = meterHalf[0] = meterHalf[1] = 0;
     }
     int latency() const { return latencySamples; }
     void setAsymmetric(bool on) { modeTarget = on ? 1.0 : 0.0; }
@@ -235,6 +236,7 @@ private:
         for (int h = 0; h < 2; ++h) {
             const double d = std::max(red[0], red[1]) - red[h];
             red[h] = red[h] >= floor_ ? red[h] + d : red[h] + 0.1;
+            meterHalf[h] = std::max(meterHalf[h], red[h] > 0.1 ? red[h] : 0.0);
             g[h] = std::pow(10.0, -half2[h].smooth.process(red[h]) / 20.0);
         }
         meterGain = std::max(meterGain, traceGain);

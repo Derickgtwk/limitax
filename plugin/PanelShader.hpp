@@ -8,15 +8,15 @@ void main() { gl_Position = gl_Vertex; }
 static const char* const kPanelFragment = R"(#version 120
 uniform sampler2D prof;      // x = painel, y = (linha * 5 + escala); rg = verde, vermelho
 uniform vec4 view;           // origem x, origem y (topo), escala
-uniform float fader;         // x do cap do Drive
-uniform vec4 extra;          // tipo Alem (0 a 1), mordida (0 a 1), saturacao ligada, livre
+uniform float fader;         // x do cap do Gain
+uniform vec4 extra;          // tipo Alem (0 a 1), mordida (0 a 1), saturacao ligada, x do cap do Threshold
 uniform vec4 lamps;          // assimetrico, picos, saturacao (0 a 1), tempo
 uniform vec3 rowsX[6];       // x do primeiro segmento, numero de segmentos, primeiro vermelho
-uniform float digits[42];    // 7 segmentos x 3 digitos x 2 mostradores, com persistencia
+uniform float digits[63];    // 7 segmentos x 3 digitos x 3 mostradores, com persistencia
 uniform float rowsY[6];
 uniform float rowsH[6];
 
-const float GLASS = 112.0, FY = 224.0;             // fim da faixa de vidro, eixo do fader de Drive
+const float GLASS = 112.0, TY = 182.0, FY = 246.0; // fim da faixa de vidro, eixos do Threshold e do Gain
 const vec3 TEAL = vec3(0.40, 0.96, 0.86);          // fosforo sem filtro, quase branco
 const vec3 RED  = vec3(1.00, 0.10, 0.030);
 
@@ -40,7 +40,7 @@ vec3 tint(vec2 l) { return TEAL * l.x + RED * l.y; }
 
 float seg(vec2 p, vec2 a, vec2 b) { vec2 d = b - a; float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); return length(p - a - d * t); }
 vec2 readout(vec2 p, vec2 at, int first) {            // x = nucleo aceso, y = halo
-    const float S = 0.42;
+    const float S = 0.38;
     p = (p - at) / S;
     vec2 o = vec2(0.0); float ghost = 0.0;
     for (int i = 0; i < 3; ++i) {
@@ -86,7 +86,7 @@ vec3 key(vec3 c, vec2 p, vec2 at, vec2 h, float on) {
     return mix(c, mix(off, lit, on), cover(d));
 }
 // Cap de aluminio torneado: chanfro, dois campos de frisos, vale com linha acesa no meio.
-vec3 knob(vec3 c, vec2 p, vec2 at, vec2 h, float pitch, float lit, vec3 spill) {
+vec3 knob(vec3 c, vec2 p, vec2 at, vec2 h, float pitch, vec3 lit, vec3 spill) {
     vec2 q = p - at; if (abs(q.x) > h.x + 26.0 || abs(q.y) > h.y + 30.0) return c;
     c *= 1.0 - 0.62 * smoothstep(12.0, -6.0, box(p, at + vec2(3.0, 9.0), h, 5.0));             // sombra longa
     c *= 1.0 - 0.55 * smoothstep(3.5, -1.0, box(p, at + vec2(0.5, 1.5), h, 3.0));              // sombra de contato
@@ -103,24 +103,25 @@ vec3 knob(vec3 c, vec2 p, vec2 at, vec2 h, float pitch, float lit, vec3 spill) {
     k += vec3(0.42, 0.39, 0.36) * smoothstep(2.4, 0.8, q.y + h.y) + spill * 0.35;
     float line = max(abs(q.x) - h.x * 0.055, abs(q.y) - h.y * 0.80);
     k *= 1.0 - 0.75 * cover(line - 1.0);
-    k += LAMP * lit * (1.9 * cover(line) + 0.26 * exp(-max(line, 0.0) / 2.6)) + vec3(0.03) * cover(line);
+    k += lit * (1.9 * cover(line) + 0.26 * exp(-max(line, 0.0) / 2.6)) + vec3(0.03) * cover(line);
     return mix(c, k, cover(d));
 }
 // Fenda funda no metal, com fita de luz ate o cap.
-vec3 track(vec3 c, vec2 p, float x0, float x1, float y, float hh, float at, float lit, vec3 rim) {
+vec3 track(vec3 c, vec2 p, float x0, float x1, float y, float hh, float a, float b, float hotA, float hotB, float lit, vec3 rim) {
     float d = box(p, vec2((x0 + x1) * 0.5, y), vec2((x1 - x0) * 0.5 + 12.0, hh), hh); if (d > 60.0) return c;
-    float w = hh * 0.36, wire = box(p, vec2((x0 - 5.0 + at) * 0.5, y), vec2(max(at - x0 + 5.0, 0.0) * 0.5, w), w);
-    c += LAMP * lit * 0.20 * exp(-max(wire, 0.0) / 10.0);
+    float w = hh * 0.36, wire = box(p, vec2((a + b) * 0.5, y), vec2(max(b - a, 0.0) * 0.5, w), w);
+    vec3 col = mix(LAMP, RED * 1.25, smoothstep(-2.0, 2.0, min(p.x - hotA, hotB - p.x)));        // zona de abuso em vermelho
+    c += col * lit * 0.20 * exp(-max(wire, 0.0) / 10.0);
     c += rim * smoothstep(1.3, 0.0, abs(d - 0.6)) * smoothstep(-0.2 * hh, hh, p.y - y);           // labio de baixo pega luz
     c *= 1.0 - 0.40 * smoothstep(2.5, 0.0, d) * step(p.y, y);
     c = mix(c, vec3(0.0025) + vec3(0.016) * smoothstep(-hh, hh, p.y - y), cover(d));
-    c += LAMP * lit * (1.8 * cover(wire) + 0.22 * exp(-max(wire, 0.0) / 2.6)) * cover(d);
+    c += col * lit * (1.8 * cover(wire) + 0.22 * exp(-max(wire, 0.0) / 2.6)) * cover(d);
     return c;
 }
 vec3 slider(vec3 c, vec2 p, float x0, float y, float v, float hot, vec3 spill) {
     float hs = x0 + 186.0 * v, lit = v > 0.0 ? (0.50 + 0.50 * v) * hot : 0.0;
-    c = track(c, p, x0, x0 + 186.0, y, 4.5, hs, lit, vec3(0.20, 0.15, 0.11));
-    return knob(c, p, vec2(hs, y), vec2(12.0, 11.5), 2.0, lit, spill);
+    c = track(c, p, x0, x0 + 186.0, y, 4.5, x0 - 5.0, hs, 9e3, 9e3, lit, vec3(0.20, 0.15, 0.11));
+    return knob(c, p, vec2(hs, y), vec2(12.0, 11.5), 2.0, LAMP * lit, spill);
 }
 
 void main() {
@@ -152,7 +153,7 @@ void main() {
             vec3 t = i == 1 ? RED * (0.075 + 1.8 * lamps.y) : TEAL * 0.62;
             em += t * (cover(b) + 0.28 * exp(-max(b, 0.0) / 4.0) * step(0.0, b) + 0.10 * exp(-max(b, 0.0) / 16.0));
         }
-        vec2 ro = readout(p, vec2(510.0, 51.0), 0) + readout(p, vec2(576.0, 51.0), 21);
+        vec2 ro = readout(p, vec2(495.0, 52.0), 0) + readout(p, vec2(544.0, 52.0), 21) + readout(p, vec2(593.0, 52.0), 42);
         g += em + TEAL * (ro.x * 1.55 + ro.y);
         // reflexos: a sala no vidro, e o painel claro na borda de baixo
         float room = exp(-pow((p.x - 250.0 - p.y * 1.4) / 150.0, 2.0)) * 0.7 + exp(-pow((p.x - 800.0 - p.y * 1.1) / 90.0, 2.0)) * 0.5;
@@ -197,9 +198,14 @@ void main() {
             b += spill * 0.05;
             c = mix(c, b, cover(plate));
         }
-        float dv = (fader - 48.0) / 384.0, dl = dv > 0.0 ? 0.55 + 0.45 * dv : 0.0;
-        c = track(c, p, 48.0, 432.0, FY, 5.5, fader, dl, vec3(0.060, 0.056, 0.052));
-        c = knob(c, p, vec2(fader, FY), vec2(25.0, 23.0), 2.6, max(dl, 0.35), spill);
+        // Threshold desce da direita para a esquerda; Gain sobe da esquerda para a direita. 14 px por dB.
+        vec3 edge = vec3(0.060, 0.056, 0.052);
+        float tv = (440.0 - extra.w) / 336.0, gv = (fader - 104.0) / 336.0;
+        float tl = tv > 0.0 ? 0.60 + 0.40 * tv : 0.0, gl = gv > 0.0 ? 0.60 + 0.40 * gv : 0.0;
+        c = track(c, p, 104.0, 440.0, TY, 4.5, extra.w, 445.0, 0.0, 272.0, tl, edge);
+        c = track(c, p, 104.0, 440.0, FY, 4.5, 99.0, fader, 272.0, 9e3, gl, edge);
+        c = knob(c, p, vec2(extra.w, TY), vec2(12.0, 11.5), 2.0, mix(LAMP, RED * 1.25, smoothstep(0.49, 0.52, tv)) * max(tl, 0.35), spill);
+        c = knob(c, p, vec2(fader, FY), vec2(12.0, 11.5), 2.0, mix(LAMP, RED * 1.25, smoothstep(0.49, 0.52, gv)) * max(gl, 0.35), spill);
         c *= 1.0 - 0.65 * smoothstep(289.0, 292.0, p.y);
     }
     float side = min(p.x, 980.0 - p.x); c *= 1.0 - 0.55 * smoothstep(3.0, 0.0, side);

@@ -160,6 +160,7 @@ public:
         }
         flushN = kOS * kPhaseTaps + 8;
         latencySamples = half + l1 + 2 * half + half + l3;
+        trimDelay.prepare(latencySamples);
         for (int k = 0; k < kBands; ++k) { e[k] = 0; w[k] = 0; }
         for (auto& h : half2) { h = Half(); h.ahead.prepare(l1 + 1); h.smooth.prepare(l1); }
         aDc = 1.0 - std::exp(-2 * kPi * p.dc_hz / sr);
@@ -172,26 +173,33 @@ public:
     void setAsymmetric(bool on) { modeTarget = on ? 1.0 : 0.0; }
     void setIron(bool on, bool clean) { ironTarget = on ? 1.0 : 0.0; for (auto& c : ch) c.iron.setClean(clean); }
     double freshPower(int c) const { return ironMix > 0 ? ch[c].fresh.power() : 0.0; }
+    // Ganho final, em dB. Se passar do espaco aberto pelo threshold, o limiter aperta mais: o teto nunca sobe.
     void setDrive(double db) { driveTarget = std::pow(10.0, db / 20.0); }
+    // Threshold em dB relativos ao teto (0 a -24): onde o limiter comeca a agir, antes do ganho.
+    void setThreshold(double db) { threshTarget = std::pow(10.0, std::max(0.0, -db) / 20.0); }
 
     void process(const float* const* in, float* const* out, int n) {
 #if defined(__SSE2__) || defined(_M_X64)
         const unsigned csr = _mm_getcsr(); _mm_setcsr(csr | 0x8040);
 #endif
-        if (gainNow < 0) gainNow = driveTarget;
+        if (gainNow < 0) { gainNow = driveTarget; threshNow = threshTarget; }
         const double inv = 1.0 / ceil_;
         for (int i = 0; i < n; ++i) {
             gainNow += aDrive * (driveTarget - gainNow);
             if (std::fabs(gainNow - driveTarget) < 1e-9) gainNow = driveTarget;
+            threshNow += aDrive * (threshTarget - threshNow);
+            if (std::fabs(threshNow - threshTarget) < 1e-9) threshNow = threshTarget;
+            // O sinal sobe ate o threshold encostar no teto; na saida, volta ao ganho pedido.
+            const double push = std::max(gainNow, threshNow), trim = trimDelay.push(gainNow / push);
             double x[2];
-            for (int c = 0; c < 2; ++c) { const double v = in[c][i]; x[c] = (std::isfinite(v) ? std::clamp(v, -1e3, 1e3) : 0.0) * gainNow * inv; }
+            for (int c = 0; c < 2; ++c) { const double v = in[c][i]; x[c] = (std::isfinite(v) ? std::clamp(v, -1e3, 1e3) : 0.0) * push * inv; }
             mode += aMode * (modeTarget - mode); if (std::fabs(mode - modeTarget) < 1e-6) mode = modeTarget;
             if (ironMix != ironTarget) { if (ironMix == 0) for (auto& c : ch) { c.iron.reset(); c.fresh.reset(); } ironMix += aMode * (ironTarget - ironMix); if (std::fabs(ironMix - ironTarget) < 1e-5) ironMix = ironTarget; }
             double g[2]; gainComputer(x, g);
             const double relTarget = std::exp(l3Rel[1] + (l3Rel[0] - l3Rel[1]) * std::min(1.0, w[0] + 0.5 * w[1]));
             const double rel3 = 1.0 - 1.0 / (relTarget * 0.001 * sr);
             traceSafety = 0;
-            for (int c = 0; c < 2; ++c) out[c][i] = (float)output(ch[c], ch[c].d1.push(x[c]), g, rel3);
+            for (int c = 0; c < 2; ++c) out[c][i] = (float)(output(ch[c], ch[c].d1.push(x[c]), g, rel3) * trim);
         }
 #if defined(__SSE2__) || defined(_M_X64)
         _mm_setcsr(csr);
@@ -335,7 +343,7 @@ private:
     static constexpr double kSafe = 0.988; // -0.1 dB: folga do interpolador de pico real
     static constexpr double kTarget = 0.986; // o ganho principal mira logo abaixo, e a seguranca fica parada
 
-    double sr = 48000, ceil_ = 1, driveTarget = 1, gainNow = -1;
+    double sr = 48000, ceil_ = 1, driveTarget = 1, gainNow = -1, threshTarget = 1, threshNow = 1; Delay trimDelay;
     double aSplit[3]{}, aEnergy = 0, aDrive = 0, rel[kBands]{}, charge = 0, relP = 1, l3Rel[2]{};
     int holdN[kBands]{}, holdPN = 0, flushN = 0, latencySamples = 0;
     double e[kBands]{}, w[kBands]{}, aDc = 0, bendNorm = 1, aMode = 0, mode = 0, modeTarget = 0, ironMix = 0, ironTarget = 0;

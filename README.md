@@ -1,6 +1,6 @@
-# Portadora 0.17
+# Portadora 0.18
 
-Limiter de rádio em banda larga, com um único fader (Limiter Input, 0 a 24 dB) e teto fixo em -1 dBTP.
+Limiter de rádio em banda larga, com Threshold (0 a -24 dB), Gain (0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
 
 ![Painel do Portadora](docs/interface.png)
@@ -26,13 +26,13 @@ No macOS o build ainda não foi testado.
 Use como último plugin do master. Shift+arrastar dá ajuste fino; duplo clique volta a 0.
 O painel é inspirado nos tape decks do começo dos anos 80. No display, as barras Left e Right mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo, com o zero à direita e a barra descendo para a esquerda; Peak acende quando um pico pede redução nova. O medidor sobe na hora, cai 20 dB em 0,5 s, na faixa dos decks Sony e Technics da época. Um segmento mais brilhante marca o máximo de cada barra e fica parado até você clicar no display.
 
-O Limiter Input (antes chamado Drive) é o fader horizontal embaixo do display, como o nível de entrada de um tape deck. Duplo clique volta a zero e Shift dá ajuste fino. As teclas verdes acesas são os modos ligados.
+Embaixo do display ficam dois faders horizontais. **Threshold** define onde o limiter começa a agir, em dB abaixo do teto, e sozinho só abaixa os picos. **Gain** (antes Limiter Input e Drive) devolve o volume. A seta verde embaixo do Gain marca o valor que compensa exatamente o threshold. Se o Gain passar da seta, o limiter aperta mais, porque o teto nunca sobe. Com o Threshold em 0, o Gain age como o antigo Limiter Input, e projetos salvos soam como antes. A escala em vermelho, além de 12 dB, sinaliza uso extremo; o limite é uma escolha de projeto, não uma norma. Duplo clique volta a zero e Shift dá ajuste fino. As teclas verdes acesas são os modos ligados.
 
 As barras L e R de saturação mostram a saturação criada em cada canal, e o número mostra a do canal mais alto: quanto da energia do som não existia na entrada (harmônicos e intermodulação da saturação e dos transformadores), em escala logarítmica de 0,1 a 30%. Ganho e equalização são descontados. Num tom puro de 1 kHz ela coincide com a distorção harmônica total medida por FFT (`test/meter.py`). Não mede a distorção causada pela redução de ganho do limiter.
 
 ### Saturação
 
-Controle de 0 a 100%, antes do limiter, com dois tipos. Em 0 (Off) o som é idêntico, amostra a amostra, ao da 0.4. Duplo clique desliga. O fader Limiter Input vem depois, então não muda a saturação. São algoritmos (`dsp/ColorEngine.hpp`), não emulação componente a componente, e rodam em 8x.
+Controle de 0 a 100%, antes do limiter, com dois tipos. Em 0 (Off) o som é idêntico, amostra a amostra, ao da 0.4. Duplo clique desliga. Threshold e Gain vêm depois, então não mudam a saturação. São algoritmos (`dsp/ColorEngine.hpp`), não emulação componente a componente, e rodam em 8x.
 
 - **RCA:** o som do BA-2A (RCA 1620), para o sinal inteiro. A **Mordida** vai de 0% (redesenho em JFET, macio) a 100% (válvula, que morde quando forçada).
 - **Além** (padrão): cinco regiões do espectro criam os próprios harmônicos, e só o que foi criado é somado ao som direto. O ponto de operação acompanha o nível. A parte que só repete a entrada é retirada por correlação, e os tons de diferença abaixo de cada região são filtrados. Mais 3º no grave, 2º nos médios, menos cor no agudo.

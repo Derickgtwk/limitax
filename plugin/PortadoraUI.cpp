@@ -100,6 +100,7 @@ protected:
         if (e.button != 1) return false;
         if (!e.press) { if (satDrag) { satDrag = false; editParameter(kSat, false); return true; } if (biteDrag) { biteDrag = false; editParameter(kBite, false); return true; } if (!drag) return false; drag = false; editParameter(kDrive, false); return true; }
         const float k = scaleNow(), x = ((float)e.pos.getX() - (getWidth() - W * k) / 2) / k, y = ((float)e.pos.getY() - (getHeight() - H * k) / 2) / k;
+        if (y >= 0 && y < 112) { for (int& h : hold) h = 0; awake = 0; return true; } // clique no display zera os maximos
         if (std::fabs(y - KY) < KH + 5) {
             if (hit(x, K1L) || hit(x, K1R)) { choose(kMode, mode, x > (K1L + K1R) / 2 ? 1.f : 0.f); return true; }
             if (std::fabs(x - (K2L + K2R) / 2) < 2 * KW2 + 6) { choose(kSatType, satType, x > (K2L + K2R) / 2 ? 1.f : 0.f); return true; }
@@ -157,17 +158,14 @@ private:
             float n = 0;
             for (int i = 1; i < 10; ++i) if (v >= db[i - 1]) n = at[i - 1] + (at[i] - at[i - 1]) * std::min(1.f, (v - db[i - 1]) / (db[i] - db[i - 1]));
             const int lit = (int)(n + 0.35f);
-            if (lit >= hold[c]) { hold[c] = lit; holdT[c] = 1.7f; } else if ((holdT[c] -= dt) < 0) { hold[c] = std::max(lit, hold[c] - 1); holdT[c] = 0.012f; }
+            hold[c] = std::max(hold[c], lit); // o maximo fica ate clicar no display
             for (int i = 0; i < SEGS; ++i) phosphor(st.seg[c][i], i < lit ? 1.f + 0.35f * i / SEGS : (i == hold[c] - 1 ? 1.7f : 0.f), dt);
-            const int r = (int)(red[c] * 22 / 18 + 0.5f);
-            for (int i = 0; i < SEGS; ++i) if (i < 22) phosphor(st.seg[2 + c][21 - i], i < r ? 1.f : 0.f, dt); // zero a direita, desce para a esquerda
-            if (hold[c] > 0) awake = std::min(awake, 1.f); // o pico retido ainda vai cair
+            const int r = std::min(22, (int)(red[c] * 22 / 18 + 0.5f)); hold[4 + c] = std::max(hold[4 + c], r);
+            for (int i = 0; i < SEGS; ++i) if (i < 22) phosphor(st.seg[2 + c][21 - i], i < r ? 1.f : (i == hold[4 + c] - 1 ? 1.7f : 0.f), dt); // zero a direita, desce para a esquerda
         }
         for (int c = 0; c < 2; ++c) { // saturacao criada, por canal: escala logaritmica de 0,1% a 30%
-            const int lit = made[c] > 0.1f ? std::min(22, (int)(8.88f * std::log10(made[c] / 0.1f) + 0.5f)) : 0; int& h = hold[2 + c]; float& t = holdT[2 + c];
-            if (lit >= h) { h = lit; t = 1.2f; } else if ((t -= dt) < 0) { h = std::max(lit, h - 1); t = 0.05f; }
-            for (int i = 0; i < 22; ++i) phosphor(st.seg[4 + c][i], i < lit ? 1.f : (i == h - 1 ? 1.2f : 0.f), dt);
-            if (h > 0) awake = std::min(awake, 1.f);
+            const int lit = made[c] > 0.1f ? std::min(22, (int)(8.88f * std::log10(made[c] / 0.1f) + 0.5f)) : 0; int& h = hold[2 + c]; h = std::max(h, lit);
+            for (int i = 0; i < 22; ++i) phosphor(st.seg[4 + c][i], i < lit ? 1.f : (i == h - 1 ? 1.7f : 0.f), dt);
         }
         phosphor(st.type, satType, dt); phosphor(st.satOn, sat > 0 ? 1.f : 0.f, dt);
         phosphor(st.peak, peaks > 0.3f ? std::min(1.6f, 0.7f + peaks * 0.25f) : 0.f, dt);
@@ -220,7 +218,7 @@ private:
 
     GlPanel gl; GlPanel::State st;
     float drive = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
-    int hold[4] = {0, 0, 0, 0}; float holdT[4] = {0, 0, 0, 0}, made[2] = {0, 0}, shown = 0, awake = 0;
+    int hold[6] = {}; float made[2] = {0, 0}, shown = 0, awake = 0;
     float raw = 0; uint lastClick = 0; uint lastSat = 0, lastBite = 0; bool drag = false, satDrag = false, biteDrag = false; Clock::time_point last;
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PortadoraUI)
 };

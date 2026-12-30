@@ -10,7 +10,7 @@ protected:
     const char* getDescription() const override { return "Limiter de radio em banda larga, um fader."; }
     const char* getMaker() const override { return "derick"; }
     const char* getLicense() const override { return ""; }
-    uint32_t getVersion() const override { return d_version(0, 14, 0); }
+    uint32_t getVersion() const override { return d_version(0, 15, 0); }
 
     void initAudioPort(bool input, uint32_t index, AudioPort& port) override { port.groupId = kPortGroupStereo; Plugin::initAudioPort(input, index, port); }
     void initParameter(uint32_t i, Parameter& p) override {
@@ -53,8 +53,8 @@ protected:
     void run(const float** in, float** out, uint32_t n) override {
         lim.setDrive(drive); lim.setAsymmetric(mode > 0.5f); chain.setIron(iron > 0.5f, satType > 0.5f);
         chain.sat.setKind((int)(satType + 0.5f)); chain.sat.setBite(bite * 0.01); chain.sat.setAmount(sat * 0.01); chain.process(in, out, (int)n);
-        // medidor: sobe na hora, cai 20 dB por segundo
-        const float fall = (float)(20.0 * n / rate);
+        // medidor: sobe na hora e cai 20 dB em 0,5 s, como nos decks da epoca (Sony TC-K8B 0,75 s, Technics RS-M275X 0,5 s, RS-B100 0,32 s)
+        const float fall = (float)(40.0 * n / rate);
         mGain  = std::min(24.f, std::max((float)lim.meterGain, std::max(0.f, mGain - fall)));
         mPeaks = std::min(24.f, std::max((float)std::max(lim.meterPeak, lim.meterSafety), std::max(0.f, mPeaks - fall)));
         for (int c = 0; c < 2; ++c) {
@@ -63,7 +63,7 @@ protected:
             mHalf[c] = std::min(24.f, std::max((float)lim.meterHalf[c], std::max(0.f, mHalf[c] - fall)));
             lim.meterHalf[c] = 0;
         }
-        for (int c = 0; c < 2; ++c) { mSat[c] = std::min(100.f, std::max((float)chain.meterSat[c], mSat[c] * std::exp(-(float)n / (0.15f * (float)rate)))); chain.meterSat[c] = 0; }
+        for (int c = 0; c < 2; ++c) { mSat[c] = std::min(100.f, std::max((float)chain.meterSat[c], mSat[c] * std::exp(-(float)n / (0.10f * (float)rate)))); chain.meterSat[c] = 0; }
         lim.meterGain = lim.meterPeak = lim.meterSafety = 0;
     }
 private:

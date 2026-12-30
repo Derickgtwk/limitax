@@ -147,8 +147,8 @@ private:
     static constexpr const char* kTypes[2] = {"RCA", "Além"};
     using Clock = std::chrono::steady_clock;
 
-    // Fosforo: acende quase na hora e apaga aos poucos. A cauda e o que da movimento a luz.
-    static void phosphor(float& v, float target, float dt) { v += (target - v) * (1 - std::exp(-dt / (target > v ? 0.006f : 0.075f))); if (v < 0.002f) v = 0; }
+    // Fosforo: acende quase na hora e apaga aos poucos. A cauda e curta, para cada batida aparecer definida.
+    static void phosphor(float& v, float target, float dt) { v += (target - v) * (1 - std::exp(-dt / (target > v ? 0.004f : 0.028f))); if (v < 0.002f) v = 0; }
 
     void step(float dt) {
         static const float db[] = {-40, -30, -20, -15, -10, -7, -5, -3, -1, 0}, at[] = {0, 8, 18, 26, 35, 42, 48, 54, 60, 64};
@@ -157,15 +157,15 @@ private:
             float n = 0;
             for (int i = 1; i < 10; ++i) if (v >= db[i - 1]) n = at[i - 1] + (at[i] - at[i - 1]) * std::min(1.f, (v - db[i - 1]) / (db[i] - db[i - 1]));
             const int lit = (int)(n + 0.35f);
-            if (lit >= hold[c]) { hold[c] = lit; holdT[c] = 1.2f; } else if ((holdT[c] -= dt) < 0) { hold[c] = std::max(lit, hold[c] - 1); holdT[c] = 0.03f; }
-            for (int i = 0; i < SEGS; ++i) phosphor(st.seg[c][i], i < lit ? 1.f + 0.35f * i / SEGS : (i == hold[c] - 1 ? 1.25f : 0.f), dt);
+            if (lit >= hold[c]) { hold[c] = lit; holdT[c] = 1.7f; } else if ((holdT[c] -= dt) < 0) { hold[c] = std::max(lit, hold[c] - 1); holdT[c] = 0.012f; }
+            for (int i = 0; i < SEGS; ++i) phosphor(st.seg[c][i], i < lit ? 1.f + 0.35f * i / SEGS : (i == hold[c] - 1 ? 1.7f : 0.f), dt);
             const int r = (int)(red[c] * 22 / 18 + 0.5f);
             for (int i = 0; i < SEGS; ++i) if (i < 22) phosphor(st.seg[2 + c][21 - i], i < r ? 1.f : 0.f, dt); // zero a direita, desce para a esquerda
             if (hold[c] > 0) awake = std::min(awake, 1.f); // o pico retido ainda vai cair
         }
         for (int c = 0; c < 2; ++c) { // saturacao criada, por canal: escala logaritmica de 0,1% a 30%
             const int lit = made[c] > 0.1f ? std::min(22, (int)(8.88f * std::log10(made[c] / 0.1f) + 0.5f)) : 0; int& h = hold[2 + c]; float& t = holdT[2 + c];
-            if (lit >= h) { h = lit; t = 0.8f; } else if ((t -= dt) < 0) { h = std::max(lit, h - 1); t = 0.05f; }
+            if (lit >= h) { h = lit; t = 1.2f; } else if ((t -= dt) < 0) { h = std::max(lit, h - 1); t = 0.05f; }
             for (int i = 0; i < 22; ++i) phosphor(st.seg[4 + c][i], i < lit ? 1.f : (i == h - 1 ? 1.2f : 0.f), dt);
             if (h > 0) awake = std::min(awake, 1.f);
         }

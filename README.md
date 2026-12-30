@@ -1,4 +1,4 @@
-# Portadora 0.14
+# Portadora 0.15
 
 Limiter de rádio em banda larga, com um único fader (Drive, 0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -24,7 +24,7 @@ No macOS o build ainda não foi testado.
 | Linux | `~/.vst3` | `~/.clap` |
 
 Use como último plugin do master. Shift+arrastar dá ajuste fino; duplo clique volta a 0.
-O painel é inspirado nos tape decks do começo dos anos 80. No display, as barras Left e Right mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo, com o zero à direita e a barra descendo para a esquerda; Peak acende quando um pico pede redução nova.
+O painel é inspirado nos tape decks do começo dos anos 80. No display, as barras Left e Right mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo, com o zero à direita e a barra descendo para a esquerda; Peak acende quando um pico pede redução nova. O medidor sobe na hora, cai 20 dB em 0,5 s e retém o pico por 1,7 s, na faixa dos decks Sony e Technics da época.
 
 O Drive é o fader horizontal embaixo do display, como o nível de entrada de um tape deck. Duplo clique volta a zero e Shift dá ajuste fino. As teclas verdes acesas são os modos ligados.
 

@@ -14,6 +14,8 @@
 //   2. O ponto de operacao acompanha o nivel: trecho baixo ainda tem cor, trecho alto nao racha.
 //   3. Os produtos de diferenca (lama abaixo da regiao) e o chiado muito acima dela sao filtrados.
 //   4. Mais 3o no grave, 2o puro nos medios, pouca coisa no agudo.
+//   5. Mordida: quando uma nota entra, a regiao dela fica mais simetrica e recebe mais k. O 2o quase nao
+//      muda e o 3o sobe. Depois relaxa, como a valvula, mas cada regiao morde sozinha.
 #pragma once
 #include "Iron.hpp"
 #include <algorithm>
@@ -90,6 +92,8 @@ public:
         double split_hz[kN - 1] = {110, 350, 1100, 4000};
         double weight[kN] = {1.0, 1.0, 1.0, 0.8, 0.45};
         double t[kN] = {0.30, 0.42, 0.47, 0.50, 0.50};
+        double biteWeight[kN] = {0.5, 0.7, 1.0, 1.0, 0.4}, biteK_db = 7, biteT = 0.5; // no maximo: k +7 dB, t pela metade
+        double biteHeld = 0.35, biteRelax_ms = 220;                                  // fracao que fica na nota sustentada
         double follow = 0.4;            // 1 = como analogico (cor cresce com o nivel), 0 = cor constante
         double beyondMinDb = -26, beyondMaxDb = 8.3;  // k para banda em 0 dBFS
         double rcaMinDb = -24, rcaMaxDb = 12; // 50% = 0 dB: 0 dBFS equivale a 50 mV de pico na entrada do circuito
@@ -111,9 +115,10 @@ public:
         }
         for (int c = 0; c < 2; ++c) { stage[c][0].prepare(RackStage::jfet(), osRate); stage[c][1].prepare(RackStage::tube(), osRate); iron[c].prepare(p.ironHz, p.ironH3, osRate); }
         aAtt = 1.0 - std::exp(-1.0 / (p.attack_ms * 0.001 * baseRate)); aRel = 1.0 - std::exp(-1.0 / (p.release_ms * 0.001 * baseRate));
+        aSlow = 1.0 - std::exp(-1.0 / (p.biteRelax_ms * 0.001 * baseRate));
         reset();
     }
-    void reset() { for (auto& c : ch) c = Channel(); for (auto& e : env) e = 0;
+    void reset() { for (int i = 0; i < kN; ++i) { slow[i] = 0; tn[i] = p.t[i]; bn[i] = b[i]; nn[i] = norm[i]; } for (auto& c : ch) c = Channel(); for (auto& e : env) e = 0;
         for (auto& s : stage) for (auto& q : s) q.reset();
         for (auto& i : iron) i.reset();
         setAmount(amount);
@@ -131,6 +136,13 @@ public:
             const double pk = std::max(ch[0].peak[i], ch[1].peak[i]); ch[0].peak[i] = ch[1].peak[i] = 0;
             env[i] += (pk > env[i] ? aAtt : aRel) * (pk - env[i]);
             k[i] = K * p.weight[i] * std::pow(std::max(env[i], p.floor_), p.follow - 1.0);
+            slow[i] += aSlow * (env[i] - slow[i]);
+            if (bite > 0) {
+                const double onset = std::clamp(env[i] / (slow[i] + 1e-4) - 1.0, 0.0, 1.0); // 1 = nota entrando, 0 = sustentada
+                const double m = bite * p.biteWeight[i] * (p.biteHeld + (1 - p.biteHeld) * onset);
+                k[i] *= std::exp(m * p.biteK_db * 0.1151292546);
+                tn[i] = p.t[i] * (1 - p.biteT * m); bn[i] = std::atanh(tn[i]); nn[i] = 1.0 / (1 - tn[i] * tn[i]);
+            } else { tn[i] = p.t[i]; bn[i] = b[i]; nn[i] = norm[i]; }
         }
     }
     // Devolvem so o que foi criado: saida menos entrada.
@@ -151,7 +163,7 @@ public:
         band[kN - 1] = rest;
         for (int i = 0; i < kN; ++i) {
             const double v = band[i]; s.peak[i] = std::max(s.peak[i], std::fabs(v));
-            double y = (std::tanh(k[i] * v + b[i]) - p.t[i]) / k[i] * norm[i];
+            double y = (std::tanh(k[i] * v + bn[i]) - tn[i]) / k[i] * nn[i];
             s.hp[i] += aHp[i] * (y - v - s.hp[i]);              // DC e tons de diferenca abaixo da regiao
             const double r0 = y - v - s.hp[i];
             s.yb[i] += aCorr * (r0 * v - s.yb[i]); s.bb[i] += aCorr * (v * v - s.bb[i]);
@@ -167,7 +179,7 @@ private:
         hi = (x - (c.g + kQ) * z.a - z.b) * c.a1; const double v = c.g * hi, bp = v + z.a; z.a = bp + v;
         const double w = c.g * bp; lo = w + z.b; z.b = lo + w; return bp;
     }
-    Channel ch[2]; RackStage stage[2][2]; IronCore iron[2]; double bite = 0; double env[kN] = {}, k[kN] = {1, 1, 1, 1, 1};
+    Channel ch[2]; RackStage stage[2][2]; IronCore iron[2]; double bite = 0; double env[kN] = {}, slow[kN] = {}, tn[kN] = {}, bn[kN] = {}, nn[kN] = {}, aSlow = 0, k[kN] = {1, 1, 1, 1, 1};
     Coef f[kN - 1]; double aCorr = 0; double aHp[kN] = {}, aTop[kN] = {}, b[kN] = {}, norm[kN] = {}, aAtt = 0, aRel = 0, kR = 1, K = 1, amount = 0;
 };
 } // namespace radiolim

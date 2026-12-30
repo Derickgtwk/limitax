@@ -65,13 +65,13 @@ protected:
             if (sel) glow(x, 256, 9.f, kTypes[i], Color(255, 178, 104), sat > 0 ? 1.f : 0.6f);
             else { fontSize(9.f); textLetterSpacing(0.5f); fillColor(Color(168, 170, 166)); text(x, 256, kTypes[i], nullptr); }
         }
-        { // Mordida: so age no tipo RCA, por isso apaga nos outros casos
-            const bool on = satType < 0.5f; const float a = on ? 1.f : 0.35f, x = BX + BW * bite * 0.01f;
+        { // Mordida: sem saturacao ela nao age, por isso apaga
+            const bool on = sat > 0; const float a = on ? 1.f : 0.35f, x = BX + BW * bite * 0.01f;
             Color c = print; c.alpha = a; fillColor(c); fontSize(9.f); textLetterSpacing(0.4f);
             textAlign(ALIGN_RIGHT | ALIGN_MIDDLE); text(BX - 12, BY, "Mordida", nullptr);
             char b[16]; std::snprintf(b, sizeof b, "%d%%", (int)std::lround(bite)); textAlign(ALIGN_LEFT | ALIGN_MIDDLE); text(BX + BW + 12, BY, b, nullptr);
             beginPath(); rect(BX, BY - 1.5f, BW, 3); fillColor(Color(8, 8, 8)); fill();
-            if (on && bite > 0) { beginPath(); rect(BX, BY - 1, x - BX, 2); fillColor(Color(255, 150, 70, sat > 0 ? 1.f : 0.5f)); fill(); }
+            if (on && bite > 0) { beginPath(); rect(BX, BY - 1, x - BX, 2); fillColor(Color(255, 150, 70)); fill(); }
             beginPath(); roundedRect(x - 5, BY - 7, 10, 14, 1.5f); fillColor(on ? Color(128, 130, 132) : Color(62, 64, 66)); fill();
             beginPath(); rect(x - 0.75f, BY - 7, 1.5f, 14); fillColor(Color(232, 228, 216, a)); fill();
             textAlign(ALIGN_CENTER | ALIGN_MIDDLE);

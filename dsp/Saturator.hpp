@@ -13,7 +13,7 @@ class Saturator {
 public:
     ColorEngine color;
     void prepare(double sampleRate) {
-        sr = sampleRate; os.prepare(sr); aSmooth = onePole(20.0, sr);
+        sr = sampleRate; os.prepare(sr); aSmooth = onePole(20.0, sr); aMatch = onePole(3000.0, sr); aMatchHp = 1 - std::exp(-2 * kPi * 120 / sr);
         for (auto& c : ch) {
             c.dry.prepare(kPhaseTaps); c.up.prepare(kPhaseTaps + 1); c.down.prepare(kSatOS * kPhaseTaps + 1);
             c.flush = 0;
@@ -24,7 +24,7 @@ public:
     static constexpr int latency() { return kPhaseTaps; }
     void setAmount(double a) { target = std::clamp(a, 0.0, 1.0); }
 
-    void setBite(double b) { biteTarget = std::clamp(b, 0.0, 1.0); } // 0 = JFET, 1 = valvula (so no modo RCA)
+    void setBite(double b) { biteTarget = std::clamp(b, 0.0, 1.0); } // 0 = JFET, 1 = valvula; no Alem, quanto o ataque morde
     void setKind(int k) { kindTarget = std::clamp(k, 0, 1); }
 
     // in e out podem ser o mesmo buffer
@@ -35,15 +35,16 @@ public:
             if (target > 0) { amount += aSmooth * (target - amount); if (std::fabs(amount - target) < 1e-6) amount = target; }
             if (mix == 0) kind = kindTarget;
             const bool on = mix > 0;
-            if (on && !running) { color.reset(); lastAmount = -1; amount = target; bite = biteTarget; color.setBite(bite); }
+            if (on && !running) { color.reset(); lastAmount = -1; amount = target; bite = biteTarget; color.setBite(bite); colorGain = std::pow(10.0, makeupDb(kind, amount, bite) / 20.0); match.start(colorGain); }
             running = on;
             if (on && bite != biteTarget) { bite += aSmooth * (biteTarget - bite); if (std::fabs(bite - biteTarget) < 1e-6) bite = biteTarget; color.setBite(bite); lastAmount = -1; }
             if (on && amount != lastAmount) update();
             if (on && kind == kBeyond) color.control();
+            const double gainNow = colorGain;
             for (int c = 0; c < 2; ++c) {
                 // fora de +18 dBFS nao e musica: o limite so protege o modelo contra valores absurdos
                 const double v = in[c][i], x = std::isfinite(v) ? std::clamp(v, -8.0, 8.0) : 0.0;
-                out[c][i] = tick(ch[c], c, v, x, on);
+                out[c][i] = tick(ch[c], c, v, x, on, gainNow);
             }
         }
     }
@@ -54,13 +55,21 @@ private:
     };
     void update() {
         color.setAmount(amount); lastAmount = amount;
-        colorGain = std::pow(10.0, makeupDb(kind, amount, bite) / 20.0);
     }
-    // Volume que a compressao tira, medio em musica com pico em 0 e em -6 dBFS.
+    // Compara o volume antes e depois da saturacao (graves descontados, media de 3 s) e iguala.
+    struct Match {
+        double hi[2] = {}, ho[2] = {}, ei = 1, eo = 1;
+        void start(double makeup) { *this = Match(); ei = 1e-4; eo = ei / (makeup * makeup); }
+        double run(int c, double in, double out, double aHp, double aE) {
+            hi[c] += aHp * (in - hi[c]); ho[c] += aHp * (out - ho[c]); const double x = in - hi[c], y = out - ho[c];
+            ei += aE * (x * x - ei); eo += aE * (y * y - eo); return std::clamp(std::sqrt((ei + 1e-9) / (eo + 1e-9)), 0.5, 2.0);
+        }
+    } match;
+    // Ponto de partida da compensacao: media em musica com pico em 0 e em -6 dBFS.
     static double makeupDb(int kind, double a, double bite) {
         const double h = std::max(0.0, 2 * a - 1); return kind == kRca ? (0.45 + 0.95 * bite) * h * h : 0;
     }
-    float tick(Channel& c, int n, double raw, double x, bool on) {
+    float tick(Channel& c, int n, double raw, double x, bool on, double gain) {
         const double dry = c.dry.push(raw);
         c.up.push(x);
         if (on) c.flush = kSatOS * kPhaseTaps + 8;
@@ -72,14 +81,16 @@ private:
             double d = 0;
             if (on) {
                 const double u = dot(os.up[ph].data(), c.up.data(), kPhaseTaps + 1);
-                d = mix * (colorGain * (u + (kind == kRca ? color.rca(n, u) : color.beyond(n, u))) - u);
+                const double y = u + (kind == kRca ? color.rca(n, u) : color.beyond(n, u));
+                if (ph == 0) colorGain = match.run(n, u, y, aMatchHp, aMatch);
+                d = mix * (gain * y - u);
             }
             c.down.push(d);
             if (ph == 0) r = dot(os.down.data(), c.down.data(), kSatOS * kPhaseTaps + 1);
         }
         return (float)(dry + r);
     }
-    double sr = 48000, aSmooth = 0, amount = 0, lastAmount = -1, target = 0, mix = 0, bite = 0, biteTarget = 0, colorGain = 1; int kind = kBeyond, kindTarget = kBeyond; bool running = false;
+    double sr = 48000, aSmooth = 0, aMatch = 0, aMatchHp = 0, amount = 0, lastAmount = -1, target = 0, mix = 0, bite = 0, biteTarget = 0, colorGain = 1; int kind = kBeyond, kindTarget = kBeyond; bool running = false;
     OsCoefsT<kSatOS> os; Channel ch[2];
 };
 

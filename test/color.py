@@ -7,7 +7,7 @@ def rep(n,c,m=''):
     global ok;ok&=bool(c);print('OK   ' if c else 'FALHA',n,m)
 def spec(y): return np.abs(np.fft.rfft(y[-sr:,0].astype(float)*np.blackman(sr)))
 def H(y,f,n=3): S=spec(y);g=[S[k*f-3:k*f+4].max() for k in range(1,n+1)];return [100*v/g[0] for v in g[1:]]
-def im(parts,a,k):
+def im(parts,a,k,q=0):
     S=spec(run(sum(A*np.sin(2*np.pi*f*t+i) for i,(f,A) in enumerate(parts)),ov={22:a,26:k,23:1})[0])**2;T=S.sum();S[:3]=0
     for f,_ in parts:
         for q in range(1,23990//f+1): S[f*q-4:f*q+5]=0
@@ -34,11 +34,21 @@ for r in REF['entrada']:
 for r in REF['dois_tons']:
     c,d=r[:2];a,g=split(d);S=np.abs(np.fft.rfft(sat(g*(.77*np.sin(2*np.pi*60*t)+.23*np.sin(2*np.pi*1000*t)),a,0,BITE[c])[-sr:]))
     got=[20*np.log10(S[f]/S[1000]) for f in(940,1060,880,1120)];rep(f'grave + medio, {c}, {d:+d} dB',np.abs(np.array(got)-r[2:]).max()<4,' '.join(f'{a:.0f}({b:.0f})' for a,b in zip(got,r[2:])))
-v=[h23(sat(np.sin(2*np.pi*1000*t),split(6)[0],0,b)[-sr:],1000)[1] for b in np.linspace(0,1,6)];rep('Mordida cresce sem salto',np.all(np.diff(v)>0),'H3 em +6 dB: '+' '.join(f'{x:.0f}' for x in v))
+v=[h23(sat(np.sin(2*np.pi*1000*t),split(6)[0],0,b)[-sr:],1000)[1] for b in np.linspace(0,1,6)];rep('Mordida do RCA cresce sem salto',np.all(np.diff(v)>0),'H3 em +6 dB: '+' '.join(f'{x:.0f}' for x in v))
+def on(f,b): # 3 harmonicos na entrada (30 a 90 ms) e na nota sustentada
+    y=sat(.5*np.sin(2*np.pi*f*t)*(t>=.2),.6,1,b);r=[]
+    for a in(.23,1.4):
+        n=2880;S=np.abs(np.fft.rfft(y[int(a*sr):int(a*sr)+n]*np.hanning(n)));k=f*n//sr;g=[S[k*m-2:k*m+3].max() for m in(1,2,3)];r+=[db(g[1]/g[0]),db(g[2]/g[0])]
+    return r
+for f in(100,500,2000):
+    a,b=on(f,0),on(f,1);rep(f'Mordida do Alem, {f} Hz: 3o sobe no ataque e relaxa, 2o fica',b[1]>a[1]+8 and b[1]>b[3]+5 and abs(b[0]-a[0])<3,'2o %.0f -> %.0f, 3o %.0f -> %.0f no ataque e %.0f sustentado'%(a[0],b[0],a[1],b[1],b[3]))
+z0=rng.normal(0,.1,6*sr)
+for k,b in((0,0),(0,1),(1,0),(1,1)):
+    y=sat(z0,.9,k,b)[3*sr:];hp=lambda v:np.diff(v);rep(f'volume compensado, tipo {k}, mordida {b}',abs(db(y.std()/z0[3*sr:].std()))<.4,f'{db(y.std()/z0[3*sr:].std()):+.2f} dB')
 BM=[(61,.4),(1013,.12)];MX=[(59,.3),(223,.1),(337,.1),(1103,.07),(3001,.04)]
 for n,P in(('grave + medio',BM),('mistura',MX)):
-    r,b=im(P,.5,0),im(P,.5,1);rep(f'intermodulacao, {n}, 50%',b<r-10,f'RCA {r:.0f} dB, Alem {b:.0f} dB')
-for k,q0 in((0,0),(0,1),(1,0)):
+    r,b,c=im(P,.5,0),im(P,.5,1),im(P,.5,1,1);rep(f'intermodulacao, {n}, 50%',b<r-10 and c<r,f'RCA {r:.0f} dB, Alem {b:.0f} dB, Alem com Mordida {c:.0f} dB')
+for k,q0 in((0,0),(0,1),(1,0),(1,1)):
     for f in(1501,4001,9001,15001):
         S=spec(run(.7*np.sin(2*np.pi*f*t),ov={22:1,26:k,23:q0})[0]);p=S.max();S[:20]=0;S[20000:]=0
         for q in range(1,20000//f+1): S[q*f-6:q*f+7]=0

@@ -1,4 +1,4 @@
-# Portadora 0.9
+# Portadora 0.10
 
 Limiter de rádio em banda larga, com um único fader (Drive, 0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -30,13 +30,23 @@ No display, as barras L e R mostram a saída em relação ao teto; + e - mostram
 
 Controle de 0 a 100%, antes do limiter, com dois tipos. Em 0 (Off) o som é idêntico, amostra a amostra, ao da 0.4. Duplo clique desliga. O fader Drive vem depois, então não muda a saturação. São algoritmos (`dsp/ColorEngine.hpp`), não emulação componente a componente, e rodam em 8x.
 
-- **RCA:** o som do BA-2A (RCA 1620), para o sinal inteiro. A **Mordida** vai de 0% (redesenho em JFET, macio) a 100% (válvula, que morde quando forçada) e só atua neste tipo.
+- **RCA:** o som do BA-2A (RCA 1620), para o sinal inteiro. A **Mordida** vai de 0% (redesenho em JFET, macio) a 100% (válvula, que morde quando forçada).
 - **Além** (padrão): cinco regiões do espectro criam os próprios harmônicos, e só o que foi criado é somado ao som direto. O ponto de operação acompanha o nível. A parte que só repete a entrada é retirada por correlação, e os tons de diferença abaixo de cada região são filtrados. Mais 3º no grave, 2º nos médios, menos cor no agudo.
 
 | 50% de controle | RCA, Mordida 0 | Além |
 |---|---|---|
 | intermodulação, grave + médio | -27 dB | -73 dB |
 | intermodulação, mistura de cinco notas | -25 dB | -38 dB |
+
+**Mordida no Além:** quando uma nota entra, a região dela fica mais simétrica e satura mais. O 2º harmônico quase não muda e o 3º sobe; em uns 200 ms ele relaxa, e cerca de um terço do efeito fica na nota sustentada. Age mais entre 350 Hz e 4 kHz e pouco no agudo. Cada região morde sozinha, então a intermodulação da tabela não muda.
+
+| Mordida 0 → 100%, saturação 60% | 2º | 3º no ataque | 3º sustentado |
+|---|---|---|---|
+| 100 Hz | -26 → -26 dB | -46 → -36 dB | -42 dB |
+| 500 Hz | -23 → -25 dB | -49 → -30 dB | -41 dB |
+| 2 kHz | -23 → -25 dB | -54 → -32 dB | -44 dB |
+
+**Volume:** a saturação compara o volume antes e depois dela (média de 3 s) e iguala os dois. Mesmo assim, o RCA forçado pode sair do limiter até uns 3,5 LU mais alto que o Além: ele arredonda os picos, e o limiter abaixa menos a música.
 
 #### Como o RCA funciona
 

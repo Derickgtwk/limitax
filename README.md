@@ -1,4 +1,4 @@
-# Portadora 0.13
+# Portadora 0.14
 
 Limiter de rádio em banda larga, com um único fader (Drive, 0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -24,11 +24,11 @@ No macOS o build ainda não foi testado.
 | Linux | `~/.vst3` | `~/.clap` |
 
 Use como último plugin do master. Shift+arrastar dá ajuste fino; duplo clique volta a 0.
-O painel é inspirado nos tape decks do começo dos anos 80. No display, as barras Left e Right mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo; Peak acende quando um pico pede redução nova.
+O painel é inspirado nos tape decks do começo dos anos 80. No display, as barras Left e Right mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo, com o zero à direita e a barra descendo para a esquerda; Peak acende quando um pico pede redução nova.
 
 O Drive é o fader horizontal embaixo do display, como o nível de entrada de um tape deck. Duplo clique volta a zero e Shift dá ajuste fino. As teclas verdes acesas são os modos ligados.
 
-A barra e o número de saturação mostram a saturação criada: quanto da energia do som não existia na entrada (harmônicos e intermodulação da saturação e dos transformadores), em escala logarítmica de 0,1 a 30%. Ganho e equalização são descontados. Num tom puro de 1 kHz ela coincide com a distorção harmônica total medida por FFT (`test/meter.py`). Não mede a distorção causada pela redução de ganho do limiter.
+As barras L e R de saturação mostram a saturação criada em cada canal, e o número mostra a do canal mais alto: quanto da energia do som não existia na entrada (harmônicos e intermodulação da saturação e dos transformadores), em escala logarítmica de 0,1 a 30%. Ganho e equalização são descontados. Num tom puro de 1 kHz ela coincide com a distorção harmônica total medida por FFT (`test/meter.py`). Não mede a distorção causada pela redução de ganho do limiter.
 
 ### Saturação
 

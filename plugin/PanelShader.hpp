@@ -11,12 +11,12 @@ uniform vec4 view;           // origem x, origem y (topo), escala
 uniform float fader;         // x do cap do Drive
 uniform vec4 extra;          // tipo Alem (0 a 1), mordida (0 a 1), saturacao ligada, livre
 uniform vec4 lamps;          // assimetrico, picos, saturacao (0 a 1), tempo
-uniform vec3 rowsX[5];       // x do primeiro segmento, numero de segmentos, primeiro vermelho
+uniform vec3 rowsX[6];       // x do primeiro segmento, numero de segmentos, primeiro vermelho
 uniform float digits[42];    // 7 segmentos x 3 digitos x 2 mostradores, com persistencia
-uniform float rowsY[5];
-uniform float rowsH[5];
+uniform float rowsY[6];
+uniform float rowsH[6];
 
-const float GLASS = 112.0, FY = 215.0;             // fim da faixa de vidro, eixo do fader de Drive
+const float GLASS = 112.0, FY = 224.0;             // fim da faixa de vidro, eixo do fader de Drive
 const vec3 TEAL = vec3(0.40, 0.96, 0.86);          // fosforo sem filtro, quase branco
 const vec3 RED  = vec3(1.00, 0.10, 0.030);
 
@@ -26,13 +26,13 @@ float erfa(float x) { float a = abs(x), t = 1.0 / (1.0 + a * (0.278393 + a * (0.
 float box(vec2 p, vec2 c, vec2 h, float r) { vec2 q = abs(p - c) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 float cover(float d) { return clamp(0.5 - d * view.z, 0.0, 1.0); }
 
-// soma da luz das cinco linhas numa escala
+// soma da luz das seis linhas numa escala
 vec2 light(vec2 p, float s, float sigma) {
     vec2 sum = vec2(0.0);
-    for (int r = 0; r < 5; ++r) {
+    for (int r = 0; r < 6; ++r) {
         float a = (p.y - rowsY[r]) / (sigma * 1.41421), b = (p.y - rowsY[r] - rowsH[r]) / (sigma * 1.41421);
         float v = 0.5 * (erfa(a) - erfa(b));
-        sum += v * texture2D(prof, vec2(p.x / 980.0, (float(r) * 5.0 + s + 0.5) / 25.0)).rg;
+        sum += v * texture2D(prof, vec2(p.x / 980.0, (float(r) * 5.0 + s + 0.5) / 30.0)).rg;
     }
     return sum * 4.0;
 }
@@ -85,19 +85,42 @@ vec3 key(vec3 c, vec2 p, vec2 at, vec2 h, float on) {
     c += LAMP * on * 0.5 * exp(-max(d, 0.0) / 3.0) * step(0.0, d);
     return mix(c, mix(off, lit, on), cover(d));
 }
-// Trilho preto com fita de luz e cap de plastico: Saturacao e Mordida.
-vec3 slider(vec3 c, vec2 p, float x0, float y, float v, float hot) {
-    float x1 = x0 + 186.0, hs = mix(x0, x1, v), rail = box(p, vec2((x0 + x1) * 0.5, y), vec2(103.0, 7.0), 1.5);
-    if (rail > 60.0) return c;
-    float glow = v > 0.0 ? (0.45 + 0.55 * v) * hot : 0.0, wire = box(p, vec2((x0 - 6.0 + hs) * 0.5, y), vec2((hs - x0 + 6.0) * 0.5, 2.2), 0.8);
-    c += LAMP * glow * 0.30 * exp(-max(wire, 0.0) / 9.0);
-    c = mix(c, vec3(0.006), cover(rail)); c += vec3(0.16, 0.12, 0.09) * smoothstep(1.2, 0.0, abs(rail - 0.7)) * step(y, p.y);
-    c += LAMP * glow * (2.0 * cover(wire) + 0.20 * exp(-max(wire, 0.0) / 3.0));
-    vec2 q = p - vec2(hs, y);
-    c *= 1.0 - 0.60 * smoothstep(7.0, -3.0, box(p, vec2(hs + 2.0, y + 4.0), vec2(8.0, 11.0), 2.0));
-    vec3 k = vec3(0.030, 0.029, 0.030) * (1.25 - 0.55 * q.y / 11.0) + vec3(0.10) * smoothstep(-8.6, -10.6, q.y) + LAMP * glow * 0.16 * smoothstep(-3.0, -8.0, q.x);
-    k = mix(k, vec3(0.80, 0.78, 0.72), cover(abs(q.x) - 1.0));
-    return mix(c, k, cover(box(p, vec2(hs, y), vec2(8.0, 11.5), 1.5)));
+// Cap de aluminio torneado: chanfro, dois campos de frisos, vale com linha acesa no meio.
+vec3 knob(vec3 c, vec2 p, vec2 at, vec2 h, float pitch, float lit, vec3 spill) {
+    vec2 q = p - at; if (abs(q.x) > h.x + 26.0 || abs(q.y) > h.y + 30.0) return c;
+    c *= 1.0 - 0.62 * smoothstep(12.0, -6.0, box(p, at + vec2(3.0, 9.0), h, 5.0));             // sombra longa
+    c *= 1.0 - 0.55 * smoothstep(3.5, -1.0, box(p, at + vec2(0.5, 1.5), h, 3.0));              // sombra de contato
+    float d = box(p, at, h, 2.5); if (d > 1.0) return c;
+    float v = abs(q.x) / h.x, u = q.y / h.y;
+    float body = 1.10 - 0.34 * u + 0.42 * exp(-pow((u + 0.42) / 0.30, 2.0));                    // reflexo atravessado
+    float f = fract(q.x / pitch), rib = mix(0.30, 1.10, smoothstep(0.10, 0.45, f) * smoothstep(1.0, 0.72, f));
+    rib = mix(0.80, rib, clamp(pitch * view.z / 4.0, 0.0, 1.0));                                 // sem serrilhado em janela pequena
+    float field = smoothstep(0.30, 0.36, v) * smoothstep(0.90, 0.84, v);
+    float valley = 0.62 + 0.38 * smoothstep(0.0, 0.32, v);
+    vec3 k = vec3(0.315, 0.292, 0.268) * body * mix(v > 0.6 ? 0.92 : valley, rib, field);
+    k *= 1.0 - 0.55 * smoothstep(0.035, 0.0, abs(v - 0.33));                                     // degrau do vale
+    k *= 0.55 + 0.45 * smoothstep(0.0, -2.2, d);
+    k += vec3(0.42, 0.39, 0.36) * smoothstep(2.4, 0.8, q.y + h.y) + spill * 0.35;
+    float line = max(abs(q.x) - h.x * 0.055, abs(q.y) - h.y * 0.80);
+    k *= 1.0 - 0.75 * cover(line - 1.0);
+    k += LAMP * lit * (1.9 * cover(line) + 0.26 * exp(-max(line, 0.0) / 2.6)) + vec3(0.03) * cover(line);
+    return mix(c, k, cover(d));
+}
+// Fenda funda no metal, com fita de luz ate o cap.
+vec3 track(vec3 c, vec2 p, float x0, float x1, float y, float hh, float at, float lit, vec3 rim) {
+    float d = box(p, vec2((x0 + x1) * 0.5, y), vec2((x1 - x0) * 0.5 + 12.0, hh), hh); if (d > 60.0) return c;
+    float w = hh * 0.36, wire = box(p, vec2((x0 - 5.0 + at) * 0.5, y), vec2(max(at - x0 + 5.0, 0.0) * 0.5, w), w);
+    c += LAMP * lit * 0.20 * exp(-max(wire, 0.0) / 10.0);
+    c += rim * smoothstep(1.3, 0.0, abs(d - 0.6)) * smoothstep(-0.2 * hh, hh, p.y - y);           // labio de baixo pega luz
+    c *= 1.0 - 0.40 * smoothstep(2.5, 0.0, d) * step(p.y, y);
+    c = mix(c, vec3(0.0025) + vec3(0.016) * smoothstep(-hh, hh, p.y - y), cover(d));
+    c += LAMP * lit * (1.8 * cover(wire) + 0.22 * exp(-max(wire, 0.0) / 2.6)) * cover(d);
+    return c;
+}
+vec3 slider(vec3 c, vec2 p, float x0, float y, float v, float hot, vec3 spill) {
+    float hs = x0 + 186.0 * v, lit = v > 0.0 ? (0.50 + 0.50 * v) * hot : 0.0;
+    c = track(c, p, x0, x0 + 186.0, y, 4.5, hs, lit, vec3(0.20, 0.15, 0.11));
+    return knob(c, p, vec2(hs, y), vec2(12.0, 11.5), 2.0, lit, spill);
 }
 
 void main() {
@@ -112,11 +135,11 @@ void main() {
         vec3 g = vec3(0.0018, 0.0016, 0.0018);
         // grade de fios azulados que se ve atras do vidro
         float gx = abs(fract((p.x - 48.0) / 12.0 + 0.5) - 0.5) * 12.0;
-        float zone = max(max(smoothstep(30.0, 44.0, p.x) * smoothstep(490.0, 476.0, p.x), smoothstep(636.0, 650.0, p.x) * smoothstep(796.0, 782.0, p.x)), smoothstep(804.0, 818.0, p.x) * smoothstep(964.0, 950.0, p.x));
+        float zone = max(max(smoothstep(30.0, 44.0, p.x) * smoothstep(490.0, 476.0, p.x), smoothstep(636.0, 650.0, p.x) * smoothstep(796.0, 782.0, p.x)), smoothstep(808.0, 822.0, p.x) * smoothstep(966.0, 954.0, p.x));
         g += vec3(0.010, 0.013, 0.030) * smoothstep(0.7, 0.0, gx) * zone * smoothstep(20.0, 30.0, p.y) * smoothstep(100.0, 90.0, p.y);
         vec3 em = tint(l0) * 1.75 + tint(l1) * 0.36 + tint(l2) * 0.30 + tint(l3) * 0.075 + tint(l4) * 0.022;
         // linha de pontos sempre acesa: marca a escala mesmo em silencio
-        for (int r = 0; r < 5; ++r) {
+        for (int r = 0; r < 6; ++r) {
             float n = (p.x - rowsX[r].x) / 6.0; if (n < 0.0 || n >= rowsX[r].y) continue;
             bool red = floor(n) >= rowsX[r].z, up = r == 0 || r == 2 || r == 4;
             float bot = rowsY[r] + rowsH[r] - 1.2, top = rowsY[r] + 1.2, y = up == (red && r < 2) ? top : bot;
@@ -160,26 +183,23 @@ void main() {
         c = key(c, p, vec2(554.0, ky), ka, 1.0 - lamps.x); c = key(c, p, vec2(639.0, ky), ka, lamps.x);
         c = key(c, p, vec2(740.0, ky), kb, (1.0 - extra.x) * extra.z); c = key(c, p, vec2(807.0, ky), kb, extra.x * extra.z);
         c = key(c, p, vec2(908.0, ky), one, view.w);
-        c = slider(c, p, 518.0, 254.0, lamps.z, 1.0);
-        c = slider(c, p, 757.0, 254.0, extra.y, step(0.001, lamps.z));
+        c = slider(c, p, 518.0, 254.0, lamps.z, 1.0, spill);
+        c = slider(c, p, 757.0, 254.0, extra.y, step(0.001, lamps.z), spill);
 
-        // fader de Drive: fenda preta larga e cap de plastico preto
-        float slot = box(p, vec2(240.0, FY), vec2(214.0, 11.0), 2.0);
-        c = mix(c, vec3(0.006) + vec3(0.010) * smoothstep(-8.0, 0.0, p.y - FY), cover(slot));
-        c += vec3(0.20, 0.15, 0.11) * smoothstep(1.4, 0.0, abs(slot - 0.8)) * smoothstep(FY, FY + 8.0, p.y);
-        c = mix(c, vec3(0.0008), cover(box(p, vec2(240.0, FY), vec2(206.0, 2.0), 2.0)));
-        vec2 fc = vec2(fader, FY);
-        c *= 1.0 - 0.70 * smoothstep(13.0, -5.0, box(p, fc + vec2(4.0, 8.0), vec2(19.0, 21.0), 4.0));
-        float cap = box(p, fc, vec2(19.0, 22.0), 2.5);
-        if (cap < 1.0) {
-            vec2 q = p - fc; float v = q.x / 19.0;
-            float slope = v < -0.60 ? -1.0 : (v > 0.60 ? 1.0 : v * 0.5);         // chanfros e concavidade
-            float ridge = 0.72 + 0.28 * smoothstep(0.20, 0.55, abs(fract(q.x / 2.8) - 0.5));
-            vec3 k = vec3(0.034, 0.033, 0.034) * (1.0 - 0.60 * slope) * (abs(v) < 0.60 ? ridge : 1.2) * (1.20 - 0.40 * q.y / 22.0);
-            k += vec3(0.11) * smoothstep(-19.5, -21.5, q.y) + spill * 0.35;
-            k = mix(k, vec3(0.85, 0.83, 0.78), cover(abs(q.x) - 1.2));
-            c = mix(c, k, cover(cap));
+        // Drive: placa preta anodizada embutida no metal, fenda e cap grande
+        float plate = box(p, vec2(240.0, 201.0), vec2(224.0, 69.0), 4.0);
+        if (plate < 4.0) {
+            c += vec3(0.24, 0.18, 0.13) * smoothstep(1.4, 0.0, abs(plate - 0.8)) * smoothstep(215.0, 270.0, p.y);
+            c *= 1.0 - 0.55 * smoothstep(2.0, 0.0, plate) * smoothstep(150.0, 134.0, p.y);
+            float brush = noise1(p.x * 0.05 + hash(vec2(floor(p.y * 2.0), 5.0)) * 40.0, floor(p.y * 2.0));
+            vec3 b = vec3(0.0125, 0.0120, 0.0122) * (0.80 + 0.40 * brush) * (1.0 + 0.9 * exp(-pow((p.x - 330.0 + (p.y - 200.0) * 0.8) / 90.0, 2.0)));
+            b *= 1.0 - 0.60 * smoothstep(-7.0, 0.0, plate) * smoothstep(160.0, 134.0, p.y);        // sombra do rebaixo
+            b += spill * 0.05;
+            c = mix(c, b, cover(plate));
         }
+        float dv = (fader - 48.0) / 384.0, dl = dv > 0.0 ? 0.55 + 0.45 * dv : 0.0;
+        c = track(c, p, 48.0, 432.0, FY, 5.5, fader, dl, vec3(0.060, 0.056, 0.052));
+        c = knob(c, p, vec2(fader, FY), vec2(25.0, 23.0), 2.6, max(dl, 0.35), spill);
         c *= 1.0 - 0.65 * smoothstep(289.0, 292.0, p.y);
     }
     float side = min(p.x, 980.0 - p.x); c *= 1.0 - 0.55 * smoothstep(3.0, 0.0, side);

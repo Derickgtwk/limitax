@@ -171,7 +171,7 @@ public:
     int latency() const { return latencySamples; }
     void setAsymmetric(bool on) { modeTarget = on ? 1.0 : 0.0; }
     void setIron(bool on, bool clean) { ironTarget = on ? 1.0 : 0.0; for (auto& c : ch) c.iron.setClean(clean); }
-    double freshPower() const { return ironMix > 0 ? std::max(ch[0].fresh.power(), ch[1].fresh.power()) : 0.0; }
+    double freshPower(int c) const { return ironMix > 0 ? ch[c].fresh.power() : 0.0; }
     void setDrive(double db) { driveTarget = std::pow(10.0, db / 20.0); }
 
     void process(const float* const* in, float* const* out, int n) {

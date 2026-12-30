@@ -14,4 +14,6 @@ for k,n in((0,'RCA'),(1,'Alem')):
 z=np.random.default_rng(1).normal(0,.15,(2*sr,2));run(z,drive=8,ov={24:0});rep('tudo desligado le zero',_l.satmeter()<1e-6,f'{_l.satmeter():.1e}%')
 run(.4*np.sin(2*np.pi*60*t),ov={24:1});rep('transformador sozinho aparece no grave',_l.satmeter()>3,f'{_l.satmeter():.1f}%')
 run(np.zeros((sr,2)),ov={22:1,24:1});rep('silencio le zero e finito',np.isfinite(_l.satmeter()) and _l.satmeter()<.1,f'{_l.satmeter():.1e}%')
+_l.satmeter_ch.restype=C.c_double
+m=.4*np.sin(2*np.pi*1000*t);run(np.stack([m,m*.05],1),ov={22:.6,26:0});a,b=_l.satmeter_ch(0),_l.satmeter_ch(1);rep('cada canal tem a sua leitura',a>5*b and b>0,f'esquerdo {a:.2f}%, direito 26 dB mais baixo {b:.2f}%')
 print('TUDO OK' if ok else 'HOUVE FALHAS');sys.exit(not ok)

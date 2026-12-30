@@ -25,7 +25,7 @@ public:
     void setAmount(double a) { target = std::clamp(a, 0.0, 1.0); }
 
     void setBite(double b) { biteTarget = std::clamp(b, 0.0, 1.0); } // 0 = JFET, 1 = valvula; no Alem, quanto o ataque morde
-    double freshPower() const { return running ? std::max(ch[0].fresh.power(), ch[1].fresh.power()) : 0.0; }
+    double freshPower(int c) const { return running ? ch[c].fresh.power() : 0.0; }
     void setKind(int k) { kindTarget = std::clamp(k, 0, 1); }
 
     // in e out podem ser o mesmo buffer
@@ -98,7 +98,7 @@ private:
 // Transformador de entrada, saturador, limiter (com o transformador de saida dentro): a ordem do plugin.
 class Portadora {
 public:
-    double meterSat = 0; // % do som criado pela saturacao e pelos transformadores, maximo desde a ultima leitura
+    double meterSat[2] = {0, 0}; // % do som criado pela saturacao e pelos transformadores, por canal, maximo desde a ultima leitura
     Saturator sat; RadioLimiter lim; NewSound fresh[2]; IronTone tone[2]; IronCore ironIn[2];
     IronCore::Params ironInParams = {60, 1.0, 1.2, 0.0}; // transformador de entrada, sem DC
     void prepare(double sr) { sat.prepare(sr); lim.prepare(sr); for (auto& t : tone) t.prepare(sr); for (auto& i : ironIn) i.prepare(ironInParams, sr); for (auto& f : fresh) f.prepare(sr); toneMix = toneTarget; aTone = onePole(30.0, sr); }
@@ -124,8 +124,7 @@ public:
             }
             sat.process(a, b, m);
             const float* s[2] = {buf[0], buf[1]}; lim.process(s, o, m);
-            const double iron = toneMix > 0 ? std::max(fresh[0].power(), fresh[1].power()) : 0.0;
-            meterSat = std::max(meterSat, 100 * std::sqrt(iron + sat.freshPower() + lim.freshPower()));
+            for (int c = 0; c < 2; ++c) meterSat[c] = std::max(meterSat[c], 100 * std::sqrt((toneMix > 0 ? fresh[c].power() : 0.0) + sat.freshPower(c) + lim.freshPower(c)));
         }
 #if defined(__SSE2__) || defined(_M_X64)
         _mm_setcsr(csr);

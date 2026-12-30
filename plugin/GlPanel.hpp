@@ -13,11 +13,11 @@
 
 class GlPanel {
 public:
-    static constexpr int kSegs = 64, kRows = 5, kScales = 5, kWidth = 2048;
+    static constexpr int kSegs = 64, kRows = 6, kScales = 5, kWidth = 2048;
     static constexpr float kPitch = 6, kLit = 4.2f;
-    // saida L, saida R, reducao +, reducao -, saturacao
-    static constexpr float rowY[kRows] = {33, 70, 33, 70, 33}, rowH[kRows] = {17, 17, 17, 17, 17};
-    static constexpr float rowX[kRows * 3] = {48, 64, 54,  48, 64, 54,  650, 22, 0,  650, 22, 0,  818, 22, 18}; // x, segmentos, primeiro vermelho
+    // saida L, saida R, reducao +, reducao -, saturacao L, saturacao R
+    static constexpr float rowY[kRows] = {33, 70, 33, 70, 33, 70}, rowH[kRows] = {17, 17, 17, 17, 17, 17};
+    static constexpr float rowX[kRows * 3] = {48, 64, 54,  48, 64, 54,  650, 22, 0,  650, 22, 0,  822, 22, 18,  822, 22, 18}; // x, segmentos, primeiro vermelho
     static int count(int row) { return (int)rowX[row * 3 + 1]; }
     static bool isRed(int row, int seg) { return seg >= (int)rowX[row * 3 + 2]; }
     struct State { float seg[kRows][kSegs] = {}, digit[42] = {}, fader = 48, bite = 0, type = 1, peak = 0, asym = 0, satOn = 0, iron = 0, sat = 0, time = 0; };

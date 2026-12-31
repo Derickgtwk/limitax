@@ -172,8 +172,8 @@ void main() {
         c = mix(c, vec3(0.045, 0.032, 0.025), smoothstep(GLASS + 4.5, GLASS + 3.5, p.y));
         c += vec3(0.20, 0.15, 0.12) * smoothstep(1.2, 0.0, abs(p.y - GLASS - 0.8));
 
-        vec2 kp = vec2(30.0, 21.0), one = vec2(28.0, 21.0);
-        float ky = 177.0; vec3 stop = RED * 1.5;
+        vec2 kp = vec2(30.0, 26.0), one = vec2(28.0, 26.0);
+        float ky = 171.0; vec3 stop = RED * 1.5;
         vec3 keys = halo(p, vec2(541.0, ky), kp, 1.0 - lamps.x, LAMP) + halo(p, vec2(602.0, ky), kp, lamps.x, LAMP)
                   + halo(p, vec2(690.0, ky), kp, (1.0 - extra.x) * extra.z, LAMP) + halo(p, vec2(751.0, ky), kp, extra.x * extra.z, LAMP)
                   + halo(p, vec2(837.0, ky), one, view.w, LAMP) + halo(p, vec2(921.0, ky), one, fader.y, stop);
@@ -181,7 +181,7 @@ void main() {
         // junta entre os dois modulos
         float joint = abs(p.x - 482.0), below = smoothstep(GLASS + 4.0, GLASS + 6.0, p.y);
         c *= 1.0 - 0.90 * smoothstep(1.7, 0.6, joint) * below; c += vec3(0.10, 0.075, 0.06) * smoothstep(1.0, 0.0, abs(p.x - 484.4)) * below;
-        c = well(c, p, vec2(571.5, ky), vec2(60.5, 21.0)); c = well(c, p, vec2(720.5, ky), vec2(60.5, 21.0)); c = well(c, p, vec2(837.0, ky), one); c = well(c, p, vec2(921.0, ky), one);
+        c = well(c, p, vec2(571.5, ky), vec2(60.5, 26.0)); c = well(c, p, vec2(720.5, ky), vec2(60.5, 26.0)); c = well(c, p, vec2(837.0, ky), one); c = well(c, p, vec2(921.0, ky), one);
         c = key(c, p, vec2(541.0, ky), kp, 1.0 - lamps.x, LAMP); c = key(c, p, vec2(602.0, ky), kp, lamps.x, LAMP);
         c = key(c, p, vec2(690.0, ky), kp, (1.0 - extra.x) * extra.z, LAMP); c = key(c, p, vec2(751.0, ky), kp, extra.x * extra.z, LAMP);
         c = key(c, p, vec2(837.0, ky), one, view.w, LAMP); c = key(c, p, vec2(921.0, ky), one, fader.y, stop);

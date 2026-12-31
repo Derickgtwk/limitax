@@ -12,7 +12,7 @@ START_NAMESPACE_DISTRHO
 class PortadoraUI : public UI {
     static constexpr float W = 980, H = 292, FX0 = 104, FX1 = 440, TY = 182, FY = 246, MAXDB = 24, ABUSE = 12; // Threshold e Gain, 14 px por dB
     static constexpr float SX = 518, BX = 757, SW = 186, BW = 186, SY = 254, BY = 254;         // Saturacao, Mordida
-    static constexpr float KY = 177, KH = 21, KW = 30, K1L = 541, K1R = 602, K2L = 690, K2R = 751, K3 = 837, K4 = 921, K3W = 28; // teclas
+    static constexpr float KY = 171, KH = 26, KW = 30, K1L = 541, K1R = 602, K2L = 690, K2R = 751, K3 = 837, K4 = 921, K3W = 28; // teclas
     static constexpr int SEGS = GlPanel::kSegs;
 public:
     PortadoraUI() : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT) {
@@ -61,7 +61,8 @@ protected:
         // serigrafia no vidro
         fillColor(Color(226, 222, 216)); textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
         fontSize(12.5f); textLetterSpacing(1.6f); text(47, 17, "PORTADORA", nullptr);
-        fillColor(grey); fontSize(8.f); textLetterSpacing(0.5f); text(178, 17.5f, "Limiter estéreo", nullptr);
+        fillColor(grey); fontSize(8.f); textLetterSpacing(0.5f); if (hover >= 0) fillColor(Color(206, 255, 246)); text(178, 17.5f, hover < 0 ? "Limiter estéreo" : kNames[hover], nullptr);
+        fillColor(grey);
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
         text(384, 17.5f, "Pico de saída", nullptr);
         text(513, 36, "Thresh", nullptr); text(561, 36, "Gain", nullptr); text(610, 36, "THD+IMD", nullptr);
@@ -81,7 +82,6 @@ protected:
         // serigrafia no metal, com os colchetes do deck
         fillColor(print);
         fontSize(10.f); textLetterSpacing(0.5f); textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
-        text(507, 140, "Limiter", nullptr); text(656, 140, "Tipo de saturação", nullptr); text(889, 140, "Bypass", nullptr); text(805, 140, "Transformador", nullptr);
         text(507, 230, "Saturação", nullptr); { Color c = print; if (sat <= 0) c.alpha = 0.45f; fillColor(c); } text(746, 230, "Harmônicos ímpares", nullptr);
         textAlign(ALIGN_RIGHT | ALIGN_MIDDLE);
         std::snprintf(b, sizeof b, "%d%%", (int)std::lround(bite)); text(953, 230, b, nullptr);
@@ -105,7 +105,7 @@ protected:
             const float x = xOf(-thresh); fillColor(Color(150, 240, 60)); beginPath(); moveTo(x, FY + 13); lineTo(x - 4, FY + 19); lineTo(x + 4, FY + 19); closePath(); fill();
         }
         for (float x0 : {SX, BX}) for (int i = 0; i <= 10; ++i) { beginPath(); rect(x0 + SW * i / 10 - 0.5f, SY + 17, 1, i % 5 ? 3.5f : 6.f); fillColor(Color(250, 244, 236, i % 5 ? 0.55f : 0.95f)); fill(); }
-        legend(K1L, "Simétrico"); legend(K1R, "Assimétrico"); legend(K2L, "Normal"); legend(K2R, "Multibanda"); legend(K3, st.iron > 0.5f ? "On" : "Off"); legend(K4, st.bypass > 0.5f ? "On" : "Off");
+        symbols();
         restore();
     }
     bool onMouse(const MouseEvent& e) override {
@@ -148,7 +148,13 @@ protected:
             const float dx = (float)e.pos.getX() - lastX; lastX = (float)e.pos.getX();
             rawBite += dx / scaleNow() / BW * 100 * ((e.mod & kModifierShift) ? 0.1f : 1.0f); setBite(rawBite); return true;
         }
-        if (!drag) return false;
+        if (!drag) {
+            const float k = scaleNow(), x = ((float)e.pos.getX() - (getWidth() - W * k) / 2) / k, y = ((float)e.pos.getY() - (getHeight() - H * k) / 2) / k;
+            static const float at[] = {K1L, K1R, K2L, K2R, K3, K4}; int now = -1;
+            if (std::fabs(y - KY) < KH + 3) for (int i = 0; i < 6; ++i) if (std::fabs(x - at[i]) <= (i < 4 ? KW : K3W) + 0.5f) now = i;
+            if (now != hover) { hover = now; awake = 0; }
+            return false;
+        }
         const float dx = (float)e.pos.getX() - lastX; lastX = (float)e.pos.getX();
         raw += dx / scaleNow() / (FX1 - FX0) * MAXDB * ((e.mod & kModifierShift) ? 0.1f : 1.0f);
         setMain(raw); return true;
@@ -228,7 +234,39 @@ private:
     static float xOf(float d) { return FX0 + d / MAXDB * (FX1 - FX0); }
     static bool hit(float x, float at) { return std::fabs(x - at) < KW + 3; }
     void choose(uint32_t id, float& now, float v) { if (v == now) return; editParameter(id, true); now = v; setParameterValue(id, v); editParameter(id, false); awake = 0; }
-    void legend(float x, const char* t) { fontSize(9.f); textLetterSpacing(0.2f); textAlign(ALIGN_CENTER | ALIGN_MIDDLE); fillColor(Color(30, 32, 26)); text(x, KY + 0.5f, t, nullptr); }
+    // Simbolos das teclas, em volta do centro de cada uma.
+    void symbols() {
+        const auto pen = [this](float w, float a = 1.f) { strokeColor(Color(26, 28, 23, a)); strokeWidth(w); };
+        const auto line = [this](float x0, float y0, float x1, float y1) { beginPath(); moveTo(x0, y0); lineTo(x1, y1); stroke(); };
+        lineCap(ROUND); lineJoin(ROUND);
+        // Limiter: a onda entre dois limites. Iguais no simetrico; no assimetrico, cada semiciclo tem o seu.
+        for (int m = 0; m < 2; ++m) {
+            const float x = m ? K1R : K1L, up = m ? 7.f : 12.f, dn = m ? 14.f : 12.f, y = m ? KY - 3.5f : KY;
+            pen(1.8f); beginPath();
+            for (int i = 0; i <= 40; ++i) { const float v = std::sin(6.2831853f * i / 40), px = x - 17 + 34.f * i / 40, py = y - (v > 0 ? (up - 3) : (dn - 3)) * v; if (i) lineTo(px, py); else moveTo(px, py); }
+            stroke();
+            pen(1.8f); line(x - 19, y - up - 1, x + 19, y - up - 1); line(x - 19, y + dn + 1, x + 19, y + dn + 1);
+            pen(0.9f, 0.45f); line(x - 19, y, x + 19, y);
+        }
+        // Saturacao: uma curva de transferencia para o som inteiro, ou varias faixas lado a lado.
+        pen(0.9f, 0.45f); line(K2L - 17, KY, K2L + 17, KY); line(K2L, KY - 15, K2L, KY + 15);
+        pen(2.f); beginPath();
+        for (int i = 0; i <= 40; ++i) { const float u = -1 + i / 20.f, px = K2L + 16 * u, py = KY - 12.5f * std::tanh(2.4f * u) / std::tanh(2.4f); if (i) lineTo(px, py); else moveTo(px, py); }
+        stroke();
+        pen(1.8f);
+        for (int b = 0; b < 3; ++b) { const float x = K2R - 12 + 12.f * b; beginPath(); moveTo(x - 9, KY + 11); bezierTo(x - 5, KY + 11, x - 6, KY - 11, x, KY - 11); bezierTo(x + 6, KY - 11, x + 5, KY + 11, x + 9, KY + 11); stroke(); }
+        // Transformador: simbolo de esquema, duas bobinas e o nucleo.
+        pen(1.8f); line(K3 - 2, KY - 14, K3 - 2, KY + 14); line(K3 + 2, KY - 14, K3 + 2, KY + 14);
+        for (int s = -1; s <= 1; s += 2) {
+            const float x = K3 + 8.f * s; beginPath(); moveTo(x + 7 * s, KY - 12); lineTo(x, KY - 12);
+            for (int i = 0; i < 3; ++i) { const float y = KY - 12 + 8.f * i; bezierTo(x - 6.f * s, y, x - 6.f * s, y + 8, x, y + 8); }
+            lineTo(x + 7 * s, KY + 12); stroke();
+        }
+        // Bypass: o sinal contorna a caixa.
+        pen(1.3f, 0.6f); beginPath(); rect(K4 - 7, KY - 1, 14, 12); stroke();
+        pen(2.f); beginPath(); moveTo(K4 - 19, KY + 5); lineTo(K4 - 13, KY + 5); lineTo(K4 - 13, KY - 9); lineTo(K4 + 13, KY - 9); lineTo(K4 + 13, KY + 5); lineTo(K4 + 18, KY + 5); stroke();
+        beginPath(); moveTo(K4 + 15, KY + 1); lineTo(K4 + 19, KY + 5); lineTo(K4 + 15, KY + 9); stroke();
+    }
     void bracket(float x0, float x1, float mid, float gap, float y, float drop) {
         fillColor(Color(250, 244, 236, 0.85f)); beginPath();
         rect(x0, y - 0.5f, mid - gap - x0, 1); rect(mid + gap, y - 0.5f, x1 - mid - gap, 1); rect(x0, y - 0.5f, 1, drop); rect(x1 - 1, y - 0.5f, 1, drop); fill();
@@ -243,7 +281,8 @@ private:
 
     GlPanel gl; GlPanel::State st;
     float drive = 0, thresh = 0, bypass = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
-    int hold[6] = {}; float made[2] = {0, 0}, shown = 0, awake = 0;
+    static constexpr const char* kNames[6] = {"Limiter simétrico", "Limiter assimétrico", "Saturação normal", "Saturação multibanda", "Transformador", "Bypass"};
+    int hover = -1, hold[6] = {}; float made[2] = {0, 0}, shown = 0, awake = 0;
     float raw = 0; uint lastClick = 0; uint lastSat = 0, lastBite = 0; bool drag = false, dragT = false, lastT = false, satDrag = false, biteDrag = false; Clock::time_point last;
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PortadoraUI)
 };

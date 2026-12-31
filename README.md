@@ -1,4 +1,4 @@
-# Portadora 0.18
+# Portadora 0.19
 
 Limiter de rádio em banda larga, com Threshold (0 a -24 dB), Gain (0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -24,37 +24,39 @@ No macOS o build ainda não foi testado.
 | Linux | `~/.vst3` | `~/.clap` |
 
 Use como último plugin do master. Shift+arrastar dá ajuste fino; duplo clique volta a 0.
-O painel é inspirado nos tape decks do começo dos anos 80. No display, as barras Left e Right mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo, com o zero à direita e a barra descendo para a esquerda; Peak acende quando um pico pede redução nova. O medidor sobe na hora, cai 20 dB em 0,5 s, na faixa dos decks Sony e Technics da época. Um segmento mais brilhante marca o máximo de cada barra e fica parado até você clicar no display.
+O painel é inspirado nos tape decks do começo dos anos 80. No display, as barras Left e Right mostram a saída em relação ao teto; + e - mostram a redução de cada semiciclo, com o zero à direita, a barra descendo para a esquerda e escala até -30 dB (mais aberta até -10); Limit acende quando um pico pede redução nova. O medidor sobe na hora, cai 20 dB em 0,5 s, na faixa dos decks Sony e Technics da época. Um segmento mais brilhante marca o máximo de cada barra e fica parado até você clicar no display.
 
 Embaixo do display ficam dois faders horizontais. **Threshold** define onde o limiter começa a agir, em dB abaixo do teto, e sozinho só abaixa os picos. **Gain** (antes Limiter Input e Drive) devolve o volume. A seta verde embaixo do Gain marca o valor que compensa exatamente o threshold. Se o Gain passar da seta, o limiter aperta mais, porque o teto nunca sobe. Com o Threshold em 0, o Gain age como o antigo Limiter Input, e projetos salvos soam como antes. A escala em vermelho, além de 12 dB, sinaliza uso extremo; o limite é uma escolha de projeto, não uma norma. Duplo clique volta a zero e Shift dá ajuste fino. As teclas verdes acesas são os modos ligados.
 
-As barras L e R de saturação mostram a saturação criada em cada canal, e o número mostra a do canal mais alto: quanto da energia do som não existia na entrada (harmônicos e intermodulação da saturação e dos transformadores), em escala logarítmica de 0,1 a 30%. Ganho e equalização são descontados. Num tom puro de 1 kHz ela coincide com a distorção harmônica total medida por FFT (`test/meter.py`). Não mede a distorção causada pela redução de ganho do limiter.
+**Bypass** (tecla vermelha) devolve a entrada idêntica, amostra a amostra, com o mesmo atraso do som processado e troca gradual de 10 ms. É o parâmetro de bypass padrão do plugin, então a DAW pode usá-lo no botão dela. Ele não iguala o volume.
+
+As barras THD + IMD mostram a distorção criada em cada canal, e o número mostra a do canal mais alto: quanto da energia do som não existia na entrada (harmônicos e intermodulação da saturação e dos transformadores), em escala logarítmica de 0,1 a 30%. Ganho e equalização são descontados. THD só existe para um tom puro; com música, a leitura inclui a intermodulação, daí o nome. Num tom puro de 1 kHz ela coincide com a distorção harmônica total medida por FFT (`test/meter.py`). Não mede a distorção causada pela redução de ganho do limiter.
 
 ### Saturação
 
 Controle de 0 a 100%, antes do limiter, com dois tipos. Em 0 (Off) o som é idêntico, amostra a amostra, ao da 0.4. Duplo clique desliga. Threshold e Gain vêm depois, então não mudam a saturação. São algoritmos (`dsp/ColorEngine.hpp`), não emulação componente a componente, e rodam em 8x.
 
-- **RCA:** o som do BA-2A (RCA 1620), para o sinal inteiro. A **Mordida** vai de 0% (redesenho em JFET, macio) a 100% (válvula, que morde quando forçada).
-- **Além** (padrão): cinco regiões do espectro criam os próprios harmônicos, e só o que foi criado é somado ao som direto. O ponto de operação acompanha o nível. A parte que só repete a entrada é retirada por correlação, e os tons de diferença abaixo de cada região são filtrados. Mais 3º no grave, 2º nos médios, menos cor no agudo.
+- **Normal** (antes RCA): uma curva só para o sinal inteiro, com o som do BA-2A (RCA 1620). O controle **Harmônicos ímpares** (antes Mordida) vai de 0% (redesenho em JFET, macio) a 100% (válvula, que morde quando forçada).
+- **Multibanda** (padrão, antes Além): cinco regiões do espectro criam os próprios harmônicos, e só o que foi criado é somado ao som direto. O ponto de operação acompanha o nível. A parte que só repete a entrada é retirada por correlação, e os tons de diferença abaixo de cada região são filtrados. Mais 3º no grave, 2º nos médios, menos cor no agudo.
 
-| 50% de controle | RCA, Mordida 0 | Além |
+| 50% de controle | Normal, ímpares 0 | Multibanda |
 |---|---|---|
 | intermodulação, grave + médio | -27 dB | -73 dB |
 | intermodulação, mistura de cinco notas | -25 dB | -38 dB |
 
-**Mordida no Além:** quando uma nota entra, a região dela fica mais simétrica e satura mais. O 2º harmônico quase não muda e o 3º sobe; em uns 200 ms ele relaxa, e cerca de um terço do efeito fica na nota sustentada. Age mais entre 350 Hz e 4 kHz e pouco no agudo. Cada região morde sozinha, então a intermodulação da tabela não muda.
+**Harmônicos ímpares no Multibanda:** quando uma nota entra, a região dela fica mais simétrica e satura mais. O 2º harmônico quase não muda e o 3º sobe; em uns 200 ms ele relaxa, e cerca de um terço do efeito fica na nota sustentada. Age mais entre 350 Hz e 4 kHz e pouco no agudo. Cada região morde sozinha, então a intermodulação da tabela não muda.
 
-| Mordida 0 → 100%, saturação 60% | 2º | 3º no ataque | 3º sustentado |
+| Ímpares 0 → 100%, saturação 60% | 2º | 3º no ataque | 3º sustentado |
 |---|---|---|---|
 | 100 Hz | -26 → -26 dB | -46 → -36 dB | -42 dB |
 | 500 Hz | -23 → -25 dB | -49 → -30 dB | -41 dB |
 | 2 kHz | -23 → -25 dB | -54 → -32 dB | -44 dB |
 
-**Volume:** a saturação compara o volume antes e depois dela (média de 3 s) e iguala os dois. Mesmo assim, o RCA forçado pode sair do limiter até uns 3,5 LU mais alto que o Além: ele arredonda os picos, e o limiter abaixa menos a música.
+**Volume:** a saturação compara o volume antes e depois dela (média de 3 s) e iguala os dois. Mesmo assim, o Normal forçado pode sair do limiter até uns 3,5 LU mais alto que o Multibanda: ele arredonda os picos, e o limiter abaixa menos a música.
 
-#### Como o RCA funciona
+#### Como o Normal funciona
 
-Cada extremo é um estágio com quatro peças: grade que conduz nos picos, acoplamento que essa corrente carrega (desloca o ponto de trabalho em dezenas de ms), curva de placa `softplus^γ` e a carga indutiva do transformador de saída, com a realimentação da placa. Os dois extremos têm a mesma estrutura e parâmetros diferentes; a Mordida mistura as saídas.
+Cada extremo é um estágio com quatro peças: grade que conduz nos picos, acoplamento que essa corrente carrega (desloca o ponto de trabalho em dezenas de ms), curva de placa `softplus^γ` e a carga indutiva do transformador de saída, com a realimentação da placa. Os dois extremos têm a mesma estrutura e parâmetros diferentes; o controle de ímpares mistura as saídas.
 
 O que separa a válvula do JFET é sobretudo a memória. Em +6 dB, quando o som entra, o 3º harmônico da válvula fica 8 dB acima do 2º. Em 260 ms o ponto de trabalho se desloca, o 2º volta e os dois quase empatam. O JFET quase não muda com o tempo.
 
@@ -91,14 +93,14 @@ O botão liga os dois transformadores do preamp RCA (`dsp/Iron.hpp`): o de entra
 - **Núcleo:** integra a tensão, então o fluxo é proporcional a V/f e só o grave satura. A corrente de magnetização tem uma parte quadrática, que aparece já em nível baixo, e uma cúbica, perto do limite.
 - **Saída com DC:** a corrente da válvula desloca o fluxo e cria também um pouco de 2º harmônico.
 - **Subgrave:** só os harmônicos são somados. A perda de grave de um núcleo forçado é devolvida.
-- **No Além,** o núcleo recebe só o que está abaixo de uns 180 Hz. Os harmônicos do grave são os mesmos, mas os médios não se misturam com ele.
+- **No Multibanda,** o núcleo recebe só o que está abaixo de uns 180 Hz. Os harmônicos do grave são os mesmos, mas os médios não se misturam com ele.
 - **Resposta dos dois juntos:** -0,9 dB em 30 Hz e -1 dB em 15 kHz, dentro do que o manual do BA-2A garante (±1,5 dB de 30 Hz a 15 kHz).
 
 | seno de -3 dB, os dois ligados | 40 Hz | 60 Hz | 100 Hz |
 |---|---|---|---|
 | 3º harmônico | -10 dB | -12 dB | -20 dB |
 
-| 60 Hz forte junto de 1 kHz | RCA | Além |
+| 60 Hz forte junto de 1 kHz | Normal | Multibanda |
 |---|---|---|
 | bandas laterais no médio | -31 dB | -60 dB |
 
@@ -172,9 +174,11 @@ Latência em 48 kHz: 744 amostras (15,5 ms), informada ao host.
     ./build_test.sh                      # precisa de numpy e scipy
     python3 test/check.py                # modo simétrico: pico real, THD, latência, blocos, NaN
     python3 test/asym.py                 # modo assimétrico
-    python3 test/color.py                # saturação RCA e Além
+    python3 test/color.py                # saturação Normal e Multibanda
     python3 test/iron.py                 # transformadores
-    python3 test/meter.py                # medidor de saturação contra FFT
+    python3 test/meter.py                # medidor THD+IMD contra FFT
+    python3 test/threshold.py            # threshold e ganho
+    python3 test/bypass.py               # bypass idêntico à entrada
     python3 test/host.py bin/Portadora.vst3   # plugin pronto contra o núcleo (pedalboard)
     python3 test/crackle.py              # estalos em 808, bumbo, órgão e piano elétrico
     python3 test/crackle_music.py pasta/ 3    # estalos em música, no mesmo volume

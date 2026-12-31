@@ -101,7 +101,9 @@ public:
     double meterSat[2] = {0, 0}; // % do som criado pela saturacao e pelos transformadores, por canal, maximo desde a ultima leitura
     Saturator sat; RadioLimiter lim; NewSound fresh[2]; IronTone tone[2]; IronCore ironIn[2];
     IronCore::Params ironInParams = {60, 1.0, 1.2, 0.0}; // transformador de entrada, sem DC
-    void prepare(double sr) { sat.prepare(sr); lim.prepare(sr); for (auto& t : tone) t.prepare(sr); for (auto& i : ironIn) i.prepare(ironInParams, sr); for (auto& f : fresh) f.prepare(sr); toneMix = toneTarget; aTone = onePole(30.0, sr); }
+    void prepare(double sr) { sat.prepare(sr); lim.prepare(sr); for (auto& t : tone) t.prepare(sr); for (auto& i : ironIn) i.prepare(ironInParams, sr); for (auto& f : fresh) f.prepare(sr); toneMix = toneTarget; aTone = onePole(30.0, sr); byMix = byTarget; byStep = 1 / (0.010 * sr); for (auto& d : dry) d.assign(latency() + 1, 0.f); at = 0; }
+    // Bypass: o sinal original, atrasado o mesmo que o processado, com troca gradual de 10 ms. A cadeia continua rodando.
+    void setBypass(bool on) { byTarget = on ? 1 : 0; }
     void setIron(bool on, bool clean) { toneTarget = on ? 1.0 : 0.0; lim.setIron(on, clean); for (auto& i : ironIn) i.setClean(clean); }
     int latency() const { return sat.latency() + lim.latency(); }
     void process(const float* const* in, float* const* out, int n) {
@@ -111,6 +113,7 @@ public:
         for (int i = 0; i < n; i += kChunk) {
             const int m = std::min(kChunk, n - i);
             const float* a[2] = {in[0] + i, in[1] + i}; float* b[2] = {buf[0], buf[1]}; float* o[2] = {out[0] + i, out[1] + i};
+            for (int c = 0; c < 2; ++c) std::copy_n(a[c], m, raw[c]); // antes de tudo: entrada e saida podem ser o mesmo buffer
             // Transformador de entrada e resposta dos dois, antes de tudo: os picos ja entram na conta do limiter.
             for (int k = 0; k < m && (toneMix > 0 || toneTarget > 0); ++k) {
                 if (toneMix == 0) { for (auto& t : tone) t.reset(); for (auto& q : ironIn) q.reset(); for (auto& f : fresh) f.reset(); }
@@ -124,6 +127,15 @@ public:
             }
             sat.process(a, b, m);
             const float* s[2] = {buf[0], buf[1]}; lim.process(s, o, m);
+            for (int k = 0; k < m; ++k) {
+                byMix = byTarget > byMix ? std::min(byTarget, byMix + byStep) : std::max(byTarget, byMix - byStep);
+                const size_t next = at + 1 == dry[0].size() ? 0 : at + 1;
+                for (int c = 0; c < 2; ++c) {
+                    dry[c][at] = std::isfinite(raw[c][k]) ? raw[c][k] : 0.f; const float d = dry[c][next];
+                    if (byMix >= 1) o[c][k] = d; else if (byMix > 0) o[c][k] = (float)(o[c][k] + byMix * (d - o[c][k]));
+                }
+                at = next;
+            }
             for (int c = 0; c < 2; ++c) meterSat[c] = std::max(meterSat[c], 100 * std::sqrt((toneMix > 0 ? fresh[c].power() : 0.0) + sat.freshPower(c) + lim.freshPower(c)));
         }
 #if defined(__SSE2__) || defined(_M_X64)
@@ -132,6 +144,6 @@ public:
     }
 private:
     static constexpr int kChunk = 64;
-    float buf[2][kChunk], pre[2][kChunk]; double toneMix = 0, toneTarget = 0, aTone = 0;
+    float buf[2][kChunk], pre[2][kChunk], raw[2][kChunk]; std::vector<float> dry[2]; size_t at = 0; double byMix = 0, byTarget = 0, byStep = 1; double toneMix = 0, toneTarget = 0, aTone = 0;
 };
 } // namespace radiolim

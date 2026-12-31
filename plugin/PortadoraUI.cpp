@@ -12,7 +12,7 @@ START_NAMESPACE_DISTRHO
 class PortadoraUI : public UI {
     static constexpr float W = 980, H = 292, FX0 = 104, FX1 = 440, TY = 182, FY = 246, MAXDB = 24, ABUSE = 12; // Threshold e Gain, 14 px por dB
     static constexpr float SX = 518, BX = 757, SW = 186, BW = 186, SY = 254, BY = 254;         // Saturacao, Mordida
-    static constexpr float KY = 177, KH = 21, KW = 42, KW2 = 33, K1L = 554, K1R = 639, K2L = 740, K2R = 807, K3 = 908, K3W = 40; // teclas
+    static constexpr float KY = 177, KH = 21, KW = 30, K1L = 541, K1R = 602, K2L = 690, K2R = 751, K3 = 837, K4 = 921, K3W = 28; // teclas
     static constexpr int SEGS = GlPanel::kSegs;
 public:
     PortadoraUI() : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT) {
@@ -30,6 +30,7 @@ protected:
         case kSat: t = &sat; break;
         case kSatType: t = &satType; break;
         case kBite: t = &bite; break;
+        case kBypass: t = &bypass; break;
         case kIron: t = &iron; break;
         case kPeaks: t = &peaks; break;
         case kSatMeterL: case kSatMeterR: t = &made[i - kSatMeterL]; break;
@@ -62,26 +63,26 @@ protected:
         fontSize(12.5f); textLetterSpacing(1.6f); text(47, 17, "PORTADORA", nullptr);
         fillColor(grey); fontSize(8.f); textLetterSpacing(0.5f); text(178, 17.5f, "Limiter estéreo", nullptr);
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-        text(384, 17.5f, "Nível de saída", nullptr);
-        text(513, 36, "Thresh", nullptr); text(561, 36, "Gain", nullptr); text(610, 36, "Sat. %", nullptr);
-        text(716, 17.5f, "Redução de ganho", nullptr); text(888, 17.5f, "Saturação criada %", nullptr);
+        text(384, 17.5f, "Pico de saída", nullptr);
+        text(513, 36, "Thresh", nullptr); text(561, 36, "Gain", nullptr); text(610, 36, "THD+IMD", nullptr);
+        text(716, 17.5f, "Redução de ganho dB", nullptr); text(888, 17.5f, "THD + IMD %", nullptr);
 
         // letras acesas: escalas entre as barras
         static const struct { int seg; const char* t; } lev[] = {{0, "-40"}, {8, "-30"}, {18, "-20"}, {26, "-15"}, {35, "-10"}, {42, "-7"}, {48, "-5"}, {54, "-3"}, {60, "-1"}, {64, "0"}};
         for (const auto& m : lev) glow(48.f + 6 * m.seg + (m.seg == 0 ? 9 : m.seg == 64 ? -4 : 0), 60, 9.f, m.t, m.seg >= 54 ? warm : teal);
-        for (int d : {0, 3, 6, 9, 12, 18}) { std::snprintf(b, sizeof b, "%d", d); glow(782.f - 132 * d / 18.f + (d == 0 ? -4 : d == 18 ? 6 : 0), 60, 9.f, b, warm); }
+        for (int d : {0, 3, 6, 10, 20, 30}) { std::snprintf(b, sizeof b, d ? "-%d" : "0", d); glow(782.f - 6 * redAt((float)d) + (d == 0 ? -4 : d == 30 ? 4 : 0), 60, 9.f, b, warm); }
         glow(488.5f, 60, 10.f, "-", teal); glow(640, 41, 9.f, "+", warm); glow(640, 78, 9.f, "-", warm);
         static const struct { float seg; const char* t; } pct[] = {{0, "0.1"}, {8.9f, "1"}, {13.1f, "3"}, {17.8f, "10"}, {22, "30"}};
         for (const auto& m : pct) glow(822.f + 6 * m.seg + (m.seg == 0 ? 8 : m.seg == 22 ? -6 : 0), 60, 9.f, m.t, m.seg > 17 ? warm : teal);
         glow(811, 41, 9.f, "L", teal); glow(811, 78, 9.f, "R", teal);
         fontBlur(0); fontSize(8.f); textLetterSpacing(0.3f); fillColor(Color(6, 22, 20)); text(460, 42.5f, "LEFT", nullptr); text(460, 78.5f, "RIGHT", nullptr);
-        { const float on = std::min(1.f, st.peak); fillColor(Color(1.f - 0.80f * on, 0.50f - 0.48f * on, 0.38f - 0.38f * on)); text(460, 60.5f, "PEAK", nullptr); }
+        { const float on = std::min(1.f, st.peak); fillColor(Color(1.f - 0.80f * on, 0.50f - 0.48f * on, 0.38f - 0.38f * on)); text(460, 60.5f, "LIMIT", nullptr); }
 
         // serigrafia no metal, com os colchetes do deck
         fillColor(print);
         fontSize(10.f); textLetterSpacing(0.5f); textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
-        text(507, 140, "Limiter", nullptr); text(702, 140, "Saturação", nullptr); text(863, 140, "Transformador", nullptr);
-        text(507, 230, "Saturação", nullptr); { Color c = print; if (sat <= 0) c.alpha = 0.45f; fillColor(c); } text(746, 230, "Mordida", nullptr);
+        text(507, 140, "Limiter", nullptr); text(656, 140, "Tipo de saturação", nullptr); text(889, 140, "Bypass", nullptr); text(805, 140, "Transformador", nullptr);
+        text(507, 230, "Saturação", nullptr); { Color c = print; if (sat <= 0) c.alpha = 0.45f; fillColor(c); } text(746, 230, "Harmônicos ímpares", nullptr);
         textAlign(ALIGN_RIGHT | ALIGN_MIDDLE);
         std::snprintf(b, sizeof b, "%d%%", (int)std::lround(bite)); text(953, 230, b, nullptr);
         if (sat > 0) std::snprintf(b, sizeof b, "%d%%", std::max(1, (int)std::lround(sat))); else std::snprintf(b, sizeof b, "Off");
@@ -104,7 +105,7 @@ protected:
             const float x = xOf(-thresh); fillColor(Color(150, 240, 60)); beginPath(); moveTo(x, FY + 13); lineTo(x - 4, FY + 19); lineTo(x + 4, FY + 19); closePath(); fill();
         }
         for (float x0 : {SX, BX}) for (int i = 0; i <= 10; ++i) { beginPath(); rect(x0 + SW * i / 10 - 0.5f, SY + 17, 1, i % 5 ? 3.5f : 6.f); fillColor(Color(250, 244, 236, i % 5 ? 0.55f : 0.95f)); fill(); }
-        legend(K1L, "Simétrico"); legend(K1R, "Assimétrico"); legend(K2L, "RCA"); legend(K2R, "Além"); legend(K3, st.iron > 0.5f ? "On" : "Off");
+        legend(K1L, "Simétrico"); legend(K1R, "Assimétrico"); legend(K2L, "Normal"); legend(K2R, "Multibanda"); legend(K3, st.iron > 0.5f ? "On" : "Off"); legend(K4, st.bypass > 0.5f ? "On" : "Off");
         restore();
     }
     bool onMouse(const MouseEvent& e) override {
@@ -114,8 +115,9 @@ protected:
         if (y >= 0 && y < 112) { for (int& h : hold) h = 0; awake = 0; return true; } // clique no display zera os maximos
         if (std::fabs(y - KY) < KH + 5) {
             if (hit(x, K1L) || hit(x, K1R)) { choose(kMode, mode, x > (K1L + K1R) / 2 ? 1.f : 0.f); return true; }
-            if (std::fabs(x - (K2L + K2R) / 2) < 2 * KW2 + 6) { choose(kSatType, satType, x > (K2L + K2R) / 2 ? 1.f : 0.f); return true; }
+            if (std::fabs(x - (K2L + K2R) / 2) < 2 * KW + 6) { choose(kSatType, satType, x > (K2L + K2R) / 2 ? 1.f : 0.f); return true; }
             if (std::fabs(x - K3) < K3W + 5) { choose(kIron, iron, iron > 0.5f ? 0.f : 1.f); return true; }
+            if (std::fabs(x - K4) < K3W + 5) { choose(kBypass, bypass, bypass > 0.5f ? 0.f : 1.f); return true; }
         }
         if (std::fabs(y - BY) < 14 && x > BX - 10 && x < BX + BW + 10) {
             const bool dbl = e.time - lastBite < 300; lastBite = e.time;
@@ -160,7 +162,6 @@ protected:
         editParameter(kDrive, true); set(drive + (float)e.delta.getY() * ((e.mod & kModifierShift) ? 0.1f : 0.5f)); editParameter(kDrive, false); return true;
     }
 private:
-    static constexpr const char* kTypes[2] = {"RCA", "Além"};
     using Clock = std::chrono::steady_clock;
 
     // Fosforo: acende quase na hora e apaga aos poucos. A cauda e curta, para cada batida aparecer definida.
@@ -175,7 +176,7 @@ private:
             const int lit = (int)(n + 0.35f);
             hold[c] = std::max(hold[c], lit); // o maximo fica ate clicar no display
             for (int i = 0; i < SEGS; ++i) phosphor(st.seg[c][i], i < lit ? 1.f + 0.35f * i / SEGS : (i == hold[c] - 1 ? 1.7f : 0.f), dt);
-            const int r = std::min(22, (int)(red[c] * 22 / 18 + 0.5f)); hold[4 + c] = std::max(hold[4 + c], r);
+            const int r = std::min(22, (int)(redAt(red[c]) + 0.5f)); hold[4 + c] = std::max(hold[4 + c], r);
             for (int i = 0; i < SEGS; ++i) if (i < 22) phosphor(st.seg[2 + c][21 - i], i < r ? 1.f : (i == hold[4 + c] - 1 ? 1.7f : 0.f), dt); // zero a direita, desce para a esquerda
         }
         for (int c = 0; c < 2; ++c) { // saturacao criada, por canal: escala logaritmica de 0,1% a 30%
@@ -184,7 +185,7 @@ private:
         }
         phosphor(st.type, satType, dt); phosphor(st.satOn, sat > 0 ? 1.f : 0.f, dt);
         phosphor(st.peak, peaks > 0.3f ? std::min(1.6f, 0.7f + peaks * 0.25f) : 0.f, dt);
-        phosphor(st.asym, mode, dt); phosphor(st.iron, iron, dt);
+        phosphor(st.asym, mode, dt); phosphor(st.iron, iron, dt); phosphor(st.bypass, bypass, dt);
         static const int num[10] = {63, 6, 91, 79, 102, 109, 125, 7, 127, 111};
         shown += (std::min(99.9f, std::max(made[0], made[1])) - shown) * (1 - std::exp(-dt / 0.25f)); // numero mais calmo que a barra
         for (int m = 0; m < 3; ++m) {
@@ -192,6 +193,12 @@ private:
             for (int d = 0; d < 3; ++d) for (int s = 0; s < 7; ++s) phosphor(st.digit[m * 21 + d * 7 + s], num[dig[d]] >> s & 1 ? 1.f : 0.f, dt);
         }
         st.time = std::fmod(st.time + dt, 61.f);
+    }
+    // Escala da reducao: aberta ate 10 dB, onde se trabalha, e comprimida dali ate 30 dB.
+    static float redAt(float v) {
+        static const float db[] = {0, 3, 6, 10, 20, 30}, at[] = {0, 5, 9, 12, 17, 22};
+        for (int i = 1; i < 6; ++i) if (v <= db[i]) return at[i - 1] + (at[i] - at[i - 1]) * (v - db[i - 1]) / (db[i] - db[i - 1]);
+        return 22;
     }
     void glow(float x, float y, float size, const char* t, Color c, float a = 1) {
         fontSize(size); textLetterSpacing(0.5f);
@@ -213,8 +220,8 @@ private:
         std::snprintf(b, sizeof b, "%.1f", -thresh); text(513, 60, b, nullptr); std::snprintf(b, sizeof b, "%.1f", drive); text(561, 60, b, nullptr); std::snprintf(b, sizeof b, "%.1f", shown); text(610, 60, b, nullptr);
         bar(240, 201, 448, 138, Color(28, 27, 28)); 
         for (int r = 0; r < 2; ++r) { const float y = r ? FY : TY, at = r ? xOf(drive) : xOf(MAXDB + thresh), z = r ? FX0 : FX1; bar(272, y, 360, 9, black); bar((z + at) / 2, y, std::fabs(at - z), 4, lit); bar(at, y, 24, 23, Color(150, 145, 138)); bar(at, y, 2, 18, lit); }
-        const auto keyAt = [&](float x, float hw, bool on) { bar(x, KY, 2 * hw + 8, 2 * KH + 8, black); bar(x, KY, 2 * hw, 2 * KH, on ? lit : dark); };
-        keyAt(K1L, KW, mode < 0.5f); keyAt(K1R, KW, mode > 0.5f); keyAt(K2L, KW2, satType < 0.5f); keyAt(K2R, KW2, satType > 0.5f); keyAt(K3, K3W, iron > 0.5f);
+        const auto keyAt = [&](float x, float hw, bool on) { bar(x, KY, 2 * hw + 8, 2 * KH + 8, black); bar(x, KY, 2 * hw, 2 * KH, on ? (x == K4 ? Color(255, 84, 56) : lit) : dark); };
+        keyAt(K1L, KW, mode < 0.5f); keyAt(K1R, KW, mode > 0.5f); keyAt(K2L, KW, satType < 0.5f); keyAt(K2R, KW, satType > 0.5f); keyAt(K3, K3W, iron > 0.5f); keyAt(K4, K3W, bypass > 0.5f);
         for (int i = 0; i < 2; ++i) { const float x0 = i ? BX : SX, v = (i ? bite : sat) * 0.01f; bar(x0 + SW / 2, SY, SW + 20, 9, black); bar(x0 + SW * v / 2, SY, SW * v, 4, lit); bar(x0 + SW * v, SY, 24, 23, Color(150, 145, 138)); bar(x0 + SW * v, SY, 2, 18, lit); }
     }
     float scaleNow() const { return std::min(getWidth() / W, getHeight() / H); }
@@ -235,7 +242,7 @@ private:
     void setBite(float v) { v = std::max(0.f, std::min(100.f, v)); if (v == bite) return; bite = v; awake = 0; setParameterValue(kBite, v); }
 
     GlPanel gl; GlPanel::State st;
-    float drive = 0, thresh = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
+    float drive = 0, thresh = 0, bypass = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
     int hold[6] = {}; float made[2] = {0, 0}, shown = 0, awake = 0;
     float raw = 0; uint lastClick = 0; uint lastSat = 0, lastBite = 0; bool drag = false, dragT = false, lastT = false, satDrag = false, biteDrag = false; Clock::time_point last;
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PortadoraUI)

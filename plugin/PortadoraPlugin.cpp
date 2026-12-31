@@ -10,7 +10,7 @@ protected:
     const char* getDescription() const override { return "Limiter de radio em banda larga, com saturacao."; }
     const char* getMaker() const override { return "derick"; }
     const char* getLicense() const override { return ""; }
-    uint32_t getVersion() const override { return d_version(0, 21, 0); }
+    uint32_t getVersion() const override { return d_version(0, 22, 0); }
 
     void initAudioPort(bool input, uint32_t index, AudioPort& port) override { port.groupId = kPortGroupStereo; Plugin::initAudioPort(input, index, port); }
     void initParameter(uint32_t i, Parameter& p) override {

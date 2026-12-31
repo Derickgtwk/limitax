@@ -248,11 +248,18 @@ private:
             pen(1.8f); line(x - 19, y - up - 1, x + 19, y - up - 1); line(x - 19, y + dn + 1, x + 19, y + dn + 1);
             pen(0.9f, 0.45f); line(x - 19, y, x + 19, y);
         }
-        // Saturacao: uma curva de transferencia para o som inteiro, ou varias faixas lado a lado.
-        pen(0.9f, 0.45f); line(K2L - 17, KY, K2L + 17, KY); line(K2L, KY - 15, K2L, KY + 15);
-        pen(2.f); beginPath();
-        for (int i = 0; i <= 40; ++i) { const float u = -1 + i / 20.f, px = K2L + 16 * u, py = KY - 12.5f * std::tanh(2.4f * u) / std::tanh(2.4f); if (i) lineTo(px, py); else moveTo(px, py); }
-        stroke();
+        // Saturacao normal: a 6J7 (1620) do preamp, um pentodo de aquecimento indireto. Multibanda: faixas lado a lado.
+        {
+            const float x = K2L, y = KY;
+            pen(1.5f); beginPath(); circle(x, y, 19.5f); stroke();
+            pen(2.4f); line(x - 8, y - 11, x + 8, y - 11); pen(1.5f); line(x, y - 11, x, y - 23.5f);       // placa
+            for (int g = 0; g < 3; ++g) {                                                             // supressora, blindagem, controle
+                const float gy = y - 5.5f + 5.f * g; for (int d = -1; d <= 1; ++d) line(x - 1.8f + 7.f * d, gy, x + 1.8f + 7.f * d, gy);
+                if (g == 1) line(x + 12.5f, gy, x + 25, gy); else line(x - 12.5f, gy, x - 25, gy);
+            }
+            pen(1.8f); beginPath(); moveTo(x - 7.5f, y + 23); lineTo(x - 7.5f, y + 9.5f); lineTo(x + 7.5f, y + 9.5f); lineTo(x + 7.5f, y + 12); stroke(); // catodo
+            pen(1.2f); beginPath(); moveTo(x - 3, y + 22.5f); lineTo(x - 3, y + 16); lineTo(x, y + 13); lineTo(x + 3, y + 16); lineTo(x + 3, y + 22.5f); stroke(); // filamento
+        }
         pen(1.8f);
         for (int b = 0; b < 3; ++b) { const float x = K2R - 12 + 12.f * b; beginPath(); moveTo(x - 9, KY + 11); bezierTo(x - 5, KY + 11, x - 6, KY - 11, x, KY - 11); bezierTo(x + 6, KY - 11, x + 5, KY + 11, x + 9, KY + 11); stroke(); }
         // Transformador: simbolo de esquema, duas bobinas e o nucleo.

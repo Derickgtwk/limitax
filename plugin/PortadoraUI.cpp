@@ -234,20 +234,13 @@ private:
     static float xOf(float d) { return FX0 + d / MAXDB * (FX1 - FX0); }
     static bool hit(float x, float at) { return std::fabs(x - at) < KW + 3; }
     void choose(uint32_t id, float& now, float v) { if (v == now) return; editParameter(id, true); now = v; setParameterValue(id, v); editParameter(id, false); awake = 0; }
-    // Simbolos das teclas, em volta do centro de cada uma.
+    // Textos e simbolos das teclas, em volta do centro de cada uma.
     void symbols() {
         const auto pen = [this](float w, float a = 1.f) { strokeColor(Color(26, 28, 23, a)); strokeWidth(w); };
         const auto line = [this](float x0, float y0, float x1, float y1) { beginPath(); moveTo(x0, y0); lineTo(x1, y1); stroke(); };
         lineCap(ROUND); lineJoin(ROUND);
-        // Limiter: a onda entre dois limites. Iguais no simetrico; no assimetrico, cada semiciclo tem o seu.
-        for (int m = 0; m < 2; ++m) {
-            const float x = m ? K1R : K1L, up = m ? 7.f : 12.f, dn = m ? 14.f : 12.f, y = m ? KY - 3.5f : KY;
-            pen(1.8f); beginPath();
-            for (int i = 0; i <= 40; ++i) { const float v = std::sin(6.2831853f * i / 40), px = x - 17 + 34.f * i / 40, py = y - (v > 0 ? (up - 3) : (dn - 3)) * v; if (i) lineTo(px, py); else moveTo(px, py); }
-            stroke();
-            pen(1.8f); line(x - 19, y - up - 1, x + 19, y - up - 1); line(x - 19, y + dn + 1, x + 19, y + dn + 1);
-            pen(0.9f, 0.45f); line(x - 19, y, x + 19, y);
-        }
+        fontSize(9.f); textLetterSpacing(0.2f); textAlign(ALIGN_CENTER | ALIGN_MIDDLE); fillColor(Color(26, 28, 23));
+        text(K1L, KY + 0.5f, "Simétrico", nullptr); text(K1R, KY + 0.5f, "Assimétrico", nullptr); text(K4, KY + 0.5f, "Bypass", nullptr);
         // Saturacao normal: a 6J7 (1620) do preamp, um pentodo de aquecimento indireto. Multibanda: faixas lado a lado.
         {
             const float x = K2L, y = KY;
@@ -269,10 +262,6 @@ private:
             for (int i = 0; i < 3; ++i) { const float y = KY - 12 + 8.f * i; bezierTo(x - 6.f * s, y, x - 6.f * s, y + 8, x, y + 8); }
             lineTo(x + 7 * s, KY + 12); stroke();
         }
-        // Bypass: o sinal contorna a caixa.
-        pen(1.3f, 0.6f); beginPath(); rect(K4 - 7, KY - 1, 14, 12); stroke();
-        pen(2.f); beginPath(); moveTo(K4 - 19, KY + 5); lineTo(K4 - 13, KY + 5); lineTo(K4 - 13, KY - 9); lineTo(K4 + 13, KY - 9); lineTo(K4 + 13, KY + 5); lineTo(K4 + 18, KY + 5); stroke();
-        beginPath(); moveTo(K4 + 15, KY + 1); lineTo(K4 + 19, KY + 5); lineTo(K4 + 15, KY + 9); stroke();
     }
     void bracket(float x0, float x1, float mid, float gap, float y, float drop) {
         fillColor(Color(250, 244, 236, 0.85f)); beginPath();

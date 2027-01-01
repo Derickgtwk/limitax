@@ -1,4 +1,4 @@
-# Portadora 0.24
+# Portadora 0.25
 
 Limiter de rádio em banda larga, com Threshold (0 a -24 dB), Gain (0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -31,6 +31,10 @@ Embaixo do display ficam dois faders horizontais. **Threshold** define onde o li
 **Bypass** (tecla vermelha) devolve a entrada idêntica, amostra a amostra, com o mesmo atraso do som processado e troca gradual de 10 ms. É o parâmetro de bypass padrão do plugin, então a DAW pode usá-lo no botão dela. Ele não iguala o volume.
 
 As barras THD + IMD mostram a distorção criada em cada canal, e o número mostra a do canal mais alto: quanto da energia do som não existia na entrada (harmônicos e intermodulação da saturação e dos transformadores), em escala logarítmica de 0,1 a 30%. Ganho e equalização são descontados. THD só existe para um tom puro; com música, a leitura inclui a intermodulação, daí o nome. Num tom puro de 1 kHz ela coincide com a distorção harmônica total medida por FFT (`test/meter.py`). Não mede a distorção causada pela redução de ganho do limiter. Com os dois transformadores muito forçados no grave, as contribuições se somam em fase e a leitura fica abaixo da real (15% lidos para 21% por FFT, em 50 Hz a -8 dBFS). Até a 0.19, um defeito no transformador de saída (o núcleo tinha dois pontos de repouso e pulava de um para o outro) girava a fase de graves baixos e fazia o medidor ler até 20% onde havia 3%; a 0.20 corrige os dois.
+
+### Textos do painel
+
+O painel usa abreviações que se leem em português e inglês: **SYM / ASYM** (simétrico e assimétrico), **CLINIC, ADAPT, RADIO, VINTAGE** (Clínico, Adaptativo, Rádio, Vintage), **Satur.** (saturação), **Harm. 3 5 7** (Harmônicos ímpares), **Peak** (pico de saída) e **GR** (redução de ganho). No display, "ref." indica a inspiração de um algoritmo, não uma emulação.
 
 ### Saturação
 

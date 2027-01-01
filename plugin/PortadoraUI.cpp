@@ -63,12 +63,12 @@ protected:
         // serigrafia no vidro
         fillColor(Color(226, 222, 216)); textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
         fontSize(12.5f); textLetterSpacing(1.6f); text(47, 17, "PORTADORA", nullptr);
-        fillColor(grey); fontSize(8.f); textLetterSpacing(0.5f); if (hover >= 0) fillColor(Color(206, 255, 246)); text(178, 17.5f, hover < 0 ? "Limiter estéreo" : kNames[hover], nullptr);
+        fillColor(grey); fontSize(8.f); textLetterSpacing(0.5f); if (hover >= 0) fillColor(Color(206, 255, 246)); text(178, 17.5f, hover < 0 ? "Limiter stereo" : kNames[hover], nullptr);
         fillColor(grey);
         textAlign(ALIGN_CENTER | ALIGN_MIDDLE);
-        text(384, 17.5f, "Pico de saída", nullptr);
+        text(384, 17.5f, "Peak dB", nullptr);
         text(513, 36, "Thresh", nullptr); text(561, 36, "Gain", nullptr); text(610, 36, "THD+IMD", nullptr);
-        text(716, 17.5f, "Redução de ganho dB", nullptr); text(888, 17.5f, "THD + IMD %", nullptr);
+        text(716, 17.5f, "GR dB", nullptr); text(888, 17.5f, "THD + IMD %", nullptr);
 
         // letras acesas: escalas entre as barras
         static const struct { int seg; const char* t; } lev[] = {{0, "-40"}, {8, "-30"}, {18, "-20"}, {26, "-15"}, {35, "-10"}, {42, "-7"}, {48, "-5"}, {54, "-3"}, {60, "-1"}, {64, "0"}};
@@ -84,7 +84,7 @@ protected:
         // serigrafia no metal, com os colchetes do deck
         fillColor(print);
         fontSize(10.f); textLetterSpacing(0.5f); textAlign(ALIGN_LEFT | ALIGN_MIDDLE);
-        text(507, 230, "Saturação", nullptr); { Color c = print; if (sat <= 0) c.alpha = 0.45f; fillColor(c); } text(746, 230, "Harmônicos ímpares", nullptr);
+        text(507, 230, "Satur.", nullptr); { Color c = print; if (sat <= 0) c.alpha = 0.45f; fillColor(c); } text(746, 230, "Harm. 3 5 7", nullptr);
         textAlign(ALIGN_RIGHT | ALIGN_MIDDLE);
         std::snprintf(b, sizeof b, "%d%%", (int)std::lround(bite)); text(953, 230, b, nullptr);
         if (sat > 0) std::snprintf(b, sizeof b, "%d%%", std::max(1, (int)std::lround(sat))); else std::snprintf(b, sizeof b, "Off");
@@ -246,8 +246,8 @@ private:
         const auto line = [this](float x0, float y0, float x1, float y1) { beginPath(); moveTo(x0, y0); lineTo(x1, y1); stroke(); };
         lineCap(ROUND); lineJoin(ROUND);
         fontSize(9.f); textLetterSpacing(0.2f); textAlign(ALIGN_CENTER | ALIGN_MIDDLE); fillColor(Color(26, 28, 23));
-        text(K1L, KY + 0.5f, "Simétrico", nullptr); text(K1R, KY + 0.5f, "Assimétrico", nullptr); text(K4, KY + 0.5f, "Bypass", nullptr);
-        static const char* const algos[4] = {"Clínico", "Adaptativo", "Rádio", "Vintage"};
+        text(K1L, KY + 0.5f, "SYM", nullptr); text(K1R, KY + 0.5f, "ASYM", nullptr); text(K4, KY + 0.5f, "BYPASS", nullptr);
+        static const char* const algos[4] = {"CLINIC", "ADAPT", "RADIO", "VINTAGE"};
         for (int i = 0; i < 4; ++i) text(AX + AP * i, AY + 0.5f, algos[i], nullptr);
         // Saturacao normal: a 6J7 (1620) do preamp, um pentodo de aquecimento indireto. Multibanda: faixas lado a lado.
         {
@@ -285,7 +285,7 @@ private:
 
     GlPanel gl; GlPanel::State st;
     float drive = 0, thresh = 0, bypass = 0, algo = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
-    static constexpr const char* kNames[10] = {"Limiter simétrico", "Limiter assimétrico", "Saturação normal", "Saturação multibanda", "Transformador", "Bypass", "Clínico: o mais neutro", "Adaptativo: evita o tremor", "Rádio: volume firme", "Vintage: preserva o ataque"};
+    static constexpr const char* kNames[10] = {"Limiter SYM: + = -", "Limiter ASYM: + | -", "Satur. normal", "Satur. multiband", "Transformer", "Bypass", "Clinic: neutral", "Adapt: ref. Omnia.11", "Radio: ref. Inovonics, Orban", "Vintage: ref. Volumax"};
     int hover = -1, hold[6] = {}; float made[2] = {0, 0}, shown = 0, awake = 0;
     float raw = 0; uint lastClick = 0; uint lastSat = 0, lastBite = 0; bool drag = false, dragT = false, lastT = false, satDrag = false, biteDrag = false; Clock::time_point last;
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PortadoraUI)

@@ -1,4 +1,4 @@
-# Portadora 0.25
+# Portadora 0.26
 
 Limiter de rádio em banda larga, com Threshold (0 a -24 dB), Gain (0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -34,7 +34,7 @@ As barras THD + IMD mostram a distorção criada em cada canal, e o número most
 
 ### Textos do painel
 
-O painel usa abreviações que se leem em português e inglês: **SYM / ASYM** (simétrico e assimétrico), **CLINIC, ADAPT, RADIO, VINTAGE** (Clínico, Adaptativo, Rádio, Vintage), **Satur.** (saturação), **Harm. 3 5 7** (Harmônicos ímpares), **Peak** (pico de saída) e **GR** (redução de ganho). No display, "ref." indica a inspiração de um algoritmo, não uma emulação.
+O painel usa abreviações que se leem em português e inglês: **SYM / ASYM** (simétrico e assimétrico), **CLINIC, ADAPT, RADIO, VINTAGE** (Clínico, Adaptativo, Rádio, Vintage), **Satur.** (saturação), **Harm. 3 5 7** (Harmônicos ímpares), **Peak** (pico de saída) e **GR** (redução de ganho). No display, "ref." indica a inspiração de um algoritmo, com o nome parcialmente coberto. Não é uma emulação.
 
 ### Saturação
 

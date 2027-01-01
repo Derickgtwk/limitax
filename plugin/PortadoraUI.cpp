@@ -285,7 +285,7 @@ private:
 
     GlPanel gl; GlPanel::State st;
     float drive = 0, thresh = 0, bypass = 0, algo = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
-    static constexpr const char* kNames[10] = {"Limiter SYM: + = -", "Limiter ASYM: + | -", "Satur. normal", "Satur. multiband", "Transformer", "Bypass", "Clinic: neutral", "Adapt: ref. Omnia.11", "Radio: ref. Inovonics, Orban", "Vintage: ref. Volumax"};
+    static constexpr const char* kNames[10] = {"Limiter SYM: + = -", "Limiter ASYM: + | -", "Satur. normal", "Satur. multiband", "Transformer", "Bypass", "Clinic: neutral", "Adapt: ref. Om**a.11", "Radio: ref. In*v**ics, O**an", "Vintage: ref. V*l**ax"};
     int hover = -1, hold[6] = {}; float made[2] = {0, 0}, shown = 0, awake = 0;
     float raw = 0; uint lastClick = 0; uint lastSat = 0, lastBite = 0; bool drag = false, dragT = false, lastT = false, satDrag = false, biteDrag = false; Clock::time_point last;
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PortadoraUI)

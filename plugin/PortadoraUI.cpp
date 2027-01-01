@@ -12,7 +12,8 @@ START_NAMESPACE_DISTRHO
 class PortadoraUI : public UI {
     static constexpr float W = 980, H = 292, FX0 = 104, FX1 = 440, TY = 182, FY = 246, MAXDB = 24, ABUSE = 12; // Threshold e Gain, 14 px por dB
     static constexpr float SX = 518, BX = 757, SW = 186, BW = 186, SY = 254, BY = 254;         // Saturacao, Mordida
-    static constexpr float KY = 171, KH = 26, KW = 30, K1L = 541, K1R = 602, K2L = 690, K2R = 751, K3 = 837, K4 = 921, K3W = 28; // teclas
+    static constexpr float KY = 176, KH = 26, KW = 30, K1L = 541, K1R = 602, K2L = 690, K2R = 751, K3 = 837, K4 = 921, K3W = 28; // teclas
+    static constexpr float AX = 569.1f, AP = 107.25f, AY = 130, AW = 53.1f, AH = 8;             // algoritmos
     static constexpr int SEGS = GlPanel::kSegs;
 public:
     PortadoraUI() : UI(DISTRHO_UI_DEFAULT_WIDTH, DISTRHO_UI_DEFAULT_HEIGHT) {
@@ -31,6 +32,7 @@ protected:
         case kSatType: t = &satType; break;
         case kBite: t = &bite; break;
         case kBypass: t = &bypass; break;
+        case kAlgo: t = &algo; break;
         case kIron: t = &iron; break;
         case kPeaks: t = &peaks; break;
         case kSatMeterL: case kSatMeterR: t = &made[i - kSatMeterL]; break;
@@ -113,6 +115,7 @@ protected:
         if (!e.press) { if (satDrag) { satDrag = false; editParameter(kSat, false); return true; } if (biteDrag) { biteDrag = false; editParameter(kBite, false); return true; } if (!drag) return false; drag = false; editParameter(dragT ? kThreshold : kDrive, false); return true; }
         const float k = scaleNow(), x = ((float)e.pos.getX() - (getWidth() - W * k) / 2) / k, y = ((float)e.pos.getY() - (getHeight() - H * k) / 2) / k;
         if (y >= 0 && y < 112) { for (int& h : hold) h = 0; awake = 0; return true; } // clique no display zera os maximos
+        if (std::fabs(y - AY) < AH + 5 && std::fabs(x - AX - 1.5f * AP) < 2 * AP) { choose(kAlgo, algo, (float)std::max(0, std::min(3, (int)std::lround((x - AX) / AP)))); return true; }
         if (std::fabs(y - KY) < KH + 5) {
             if (hit(x, K1L) || hit(x, K1R)) { choose(kMode, mode, x > (K1L + K1R) / 2 ? 1.f : 0.f); return true; }
             if (std::fabs(x - (K2L + K2R) / 2) < 2 * KW + 6) { choose(kSatType, satType, x > (K2L + K2R) / 2 ? 1.f : 0.f); return true; }
@@ -152,6 +155,7 @@ protected:
             const float k = scaleNow(), x = ((float)e.pos.getX() - (getWidth() - W * k) / 2) / k, y = ((float)e.pos.getY() - (getHeight() - H * k) / 2) / k;
             static const float at[] = {K1L, K1R, K2L, K2R, K3, K4}; int now = -1;
             if (std::fabs(y - KY) < KH + 3) for (int i = 0; i < 6; ++i) if (std::fabs(x - at[i]) <= (i < 4 ? KW : K3W) + 0.5f) now = i;
+            if (std::fabs(y - AY) < AH + 4) for (int i = 0; i < 4; ++i) if (std::fabs(x - AX - AP * i) <= AW) now = 6 + i;
             if (now != hover) { hover = now; awake = 0; }
             return false;
         }
@@ -192,6 +196,7 @@ private:
         phosphor(st.type, satType, dt); phosphor(st.satOn, sat > 0 ? 1.f : 0.f, dt);
         phosphor(st.peak, peaks > 0.3f ? std::min(1.6f, 0.7f + peaks * 0.25f) : 0.f, dt);
         phosphor(st.asym, mode, dt); phosphor(st.iron, iron, dt); phosphor(st.bypass, bypass, dt);
+        for (int i = 0; i < 4; ++i) phosphor(st.algo[i], (int)(algo + 0.5f) == i ? 1.f : 0.f, dt);
         static const int num[10] = {63, 6, 91, 79, 102, 109, 125, 7, 127, 111};
         shown += (std::min(99.9f, std::max(made[0], made[1])) - shown) * (1 - std::exp(-dt / 0.25f)); // numero mais calmo que a barra
         for (int m = 0; m < 3; ++m) {
@@ -228,6 +233,7 @@ private:
         for (int r = 0; r < 2; ++r) { const float y = r ? FY : TY, at = r ? xOf(drive) : xOf(MAXDB + thresh), z = r ? FX0 : FX1; bar(272, y, 360, 9, black); bar((z + at) / 2, y, std::fabs(at - z), 4, lit); bar(at, y, 24, 23, Color(150, 145, 138)); bar(at, y, 2, 18, lit); }
         const auto keyAt = [&](float x, float hw, bool on) { bar(x, KY, 2 * hw + 8, 2 * KH + 8, black); bar(x, KY, 2 * hw, 2 * KH, on ? (x == K4 ? Color(255, 84, 56) : lit) : dark); };
         keyAt(K1L, KW, mode < 0.5f); keyAt(K1R, KW, mode > 0.5f); keyAt(K2L, KW, satType < 0.5f); keyAt(K2R, KW, satType > 0.5f); keyAt(K3, K3W, iron > 0.5f); keyAt(K4, K3W, bypass > 0.5f);
+        bar(730, AY, 438, 2 * AH + 10, black); for (int i = 0; i < 4; ++i) bar(AX + AP * i, AY, 2 * AW, 2 * AH, (int)(algo + 0.5f) == i ? lit : dark);
         for (int i = 0; i < 2; ++i) { const float x0 = i ? BX : SX, v = (i ? bite : sat) * 0.01f; bar(x0 + SW / 2, SY, SW + 20, 9, black); bar(x0 + SW * v / 2, SY, SW * v, 4, lit); bar(x0 + SW * v, SY, 24, 23, Color(150, 145, 138)); bar(x0 + SW * v, SY, 2, 18, lit); }
     }
     float scaleNow() const { return std::min(getWidth() / W, getHeight() / H); }
@@ -241,6 +247,8 @@ private:
         lineCap(ROUND); lineJoin(ROUND);
         fontSize(9.f); textLetterSpacing(0.2f); textAlign(ALIGN_CENTER | ALIGN_MIDDLE); fillColor(Color(26, 28, 23));
         text(K1L, KY + 0.5f, "Simétrico", nullptr); text(K1R, KY + 0.5f, "Assimétrico", nullptr); text(K4, KY + 0.5f, "Bypass", nullptr);
+        static const char* const algos[4] = {"Clínico", "Adaptativo", "Rádio", "Vintage"};
+        for (int i = 0; i < 4; ++i) text(AX + AP * i, AY + 0.5f, algos[i], nullptr);
         // Saturacao normal: a 6J7 (1620) do preamp, um pentodo de aquecimento indireto. Multibanda: faixas lado a lado.
         {
             const float x = K2L, y = KY;
@@ -276,8 +284,8 @@ private:
     void setBite(float v) { v = std::max(0.f, std::min(100.f, v)); if (v == bite) return; bite = v; awake = 0; setParameterValue(kBite, v); }
 
     GlPanel gl; GlPanel::State st;
-    float drive = 0, thresh = 0, bypass = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
-    static constexpr const char* kNames[6] = {"Limiter simétrico", "Limiter assimétrico", "Saturação normal", "Saturação multibanda", "Transformador", "Bypass"};
+    float drive = 0, thresh = 0, bypass = 0, algo = 0, mode = 0, sat = 0, satType = 1, bite = 0, iron = 0, rawBite = 0, rawSat = 0, lastX = 0, peaks = 0, out[2] = {-60, -60}, red[2] = {0, 0};
+    static constexpr const char* kNames[10] = {"Limiter simétrico", "Limiter assimétrico", "Saturação normal", "Saturação multibanda", "Transformador", "Bypass", "Clínico: o mais neutro", "Adaptativo: evita o tremor", "Rádio: volume firme", "Vintage: preserva o ataque"};
     int hover = -1, hold[6] = {}; float made[2] = {0, 0}, shown = 0, awake = 0;
     float raw = 0; uint lastClick = 0; uint lastSat = 0, lastBite = 0; bool drag = false, dragT = false, lastT = false, satDrag = false, biteDrag = false; Clock::time_point last;
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PortadoraUI)

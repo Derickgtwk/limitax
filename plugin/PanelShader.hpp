@@ -11,6 +11,7 @@ uniform vec4 view;           // origem x, origem y (topo), escala
 uniform vec4 fader;          // x do cap do Gain, bypass
 uniform vec4 extra;          // tipo Alem (0 a 1), mordida (0 a 1), saturacao ligada, x do cap do Threshold
 uniform vec4 lamps;          // assimetrico, picos, saturacao (0 a 1), tempo
+uniform vec4 algos;          // tecla acesa do algoritmo
 uniform vec3 rowsX[6];       // x do primeiro segmento, numero de segmentos, primeiro vermelho
 uniform float digits[63];    // 7 segmentos x 3 digitos x 3 mostradores, com persistencia
 uniform float rowsY[6];
@@ -173,15 +174,18 @@ void main() {
         c += vec3(0.20, 0.15, 0.12) * smoothstep(1.2, 0.0, abs(p.y - GLASS - 0.8));
 
         vec2 kp = vec2(30.0, 26.0), one = vec2(28.0, 26.0);
-        float ky = 171.0; vec3 stop = RED * 1.5;
+        float ky = 176.0; vec2 slim = vec2(53.1, 8.0); vec3 stop = RED * 1.5;
         vec3 keys = halo(p, vec2(541.0, ky), kp, 1.0 - lamps.x, LAMP) + halo(p, vec2(602.0, ky), kp, lamps.x, LAMP)
                   + halo(p, vec2(690.0, ky), kp, (1.0 - extra.x) * extra.z, LAMP) + halo(p, vec2(751.0, ky), kp, extra.x * extra.z, LAMP)
                   + halo(p, vec2(837.0, ky), one, view.w, LAMP) + halo(p, vec2(921.0, ky), one, fader.y, stop);
+        for (int i = 0; i < 4; ++i) { float on = i == 0 ? algos.x : i == 1 ? algos.y : i == 2 ? algos.z : algos.w; keys += 0.8 * halo(p, vec2(569.1 + 107.25 * float(i), 130.0), slim, on, LAMP); }
         c += keys * (0.52 + 0.16 * grit) * smoothstep(GLASS + 2.0, GLASS + 16.0, p.y);
         // junta entre os dois modulos
         float joint = abs(p.x - 482.0), below = smoothstep(GLASS + 4.0, GLASS + 6.0, p.y);
         c *= 1.0 - 0.90 * smoothstep(1.7, 0.6, joint) * below; c += vec3(0.10, 0.075, 0.06) * smoothstep(1.0, 0.0, abs(p.x - 484.4)) * below;
         c = well(c, p, vec2(571.5, ky), vec2(60.5, 26.0)); c = well(c, p, vec2(720.5, ky), vec2(60.5, 26.0)); c = well(c, p, vec2(837.0, ky), one); c = well(c, p, vec2(921.0, ky), one);
+        c = well(c, p, vec2(730.0, 130.0), vec2(214.0, 8.0));
+        for (int i = 0; i < 4; ++i) { float on = i == 0 ? algos.x : i == 1 ? algos.y : i == 2 ? algos.z : algos.w; c = key(c, p, vec2(569.1 + 107.25 * float(i), 130.0), slim, on, LAMP); }
         c = key(c, p, vec2(541.0, ky), kp, 1.0 - lamps.x, LAMP); c = key(c, p, vec2(602.0, ky), kp, lamps.x, LAMP);
         c = key(c, p, vec2(690.0, ky), kp, (1.0 - extra.x) * extra.z, LAMP); c = key(c, p, vec2(751.0, ky), kp, extra.x * extra.z, LAMP);
         c = key(c, p, vec2(837.0, ky), one, view.w, LAMP); c = key(c, p, vec2(921.0, ky), one, fader.y, stop);

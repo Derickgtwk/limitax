@@ -15,6 +15,16 @@ namespace radiolim {
 constexpr double kPi = 3.14159265358979323846;
 constexpr int kBands = 4;
 
+// Comportamento dinamico de um algoritmo: com que pressa a reducao entra, quanto espera e como solta.
+struct Timing {
+    double hold_ms[kBands], release_ms[kBands];
+    double platform_charge_ms, platform_release_ms, platform_hold_ms;
+    double attack_ms;   // rampa antes do pico; nunca maior que look1_ms
+    double adapt;       // 0 = release fixo; >0 = solta mais devagar quando o ganho comeca a tremer
+    double depth;       // parte da reducao que a plataforma pode guardar (1 = toda)
+};
+enum { kClinical = 0, kAdaptive, kRadio, kVintage, kAlgorithms };
+
 struct Params {
     double ceiling_dbtp = -1.0;
     // Faixas usadas SO para medir o que causou o pico. O audio nunca e dividido.
@@ -25,6 +35,16 @@ struct Params {
     double platform_release_ms = 1500.0;
     double platform_hold_ms = 25.0;
     double look1_ms = 12.0;            // a reducao entra inteira nesse tempo, antes do pico
+    // O algoritmo 0 (Clinico) usa os tempos acima; estes sao os outros.
+    Timing algo[kAlgorithms - 1] = {
+        // Adaptativo: parte do release mais rapido e freia so quando o ganho treme (ver halfGain).
+        {{15, 6, 3, 1}, {22, 12, 6, 3.5}, 800, 900, 15, 12, 3, 1},
+        // Radio: rampa de ~4 ms (US 5,737,434) e plataforma que enche depressa e solta devagar, para densidade.
+        {{25, 10, 4, 2}, {40, 20, 10, 5}, 180, 4000, 60, 4, 0, 0.5},
+        // Vintage: o ataque sai quase inteiro e o ganho volta sem pressa; grave lento e agudo rapido, como no Volumax.
+        {{30, 15, 8, 4}, {330, 220, 120, 60}, 1200, 2500, 30, 2, 0, 1},
+    };
+    double shakeFloor = 2.0; // dB de tremor que passam sem freio
     double look3_ms = 1.5, hold3_ms = 10.0;
     // Modo assimetrico: largura da zona em que as duas metades conduzem juntas (1.0 = teto).
     double overlap = 0.5;
@@ -136,12 +156,6 @@ public:
         ceil_ = std::pow(10.0, p.ceiling_dbtp / 20.0);
         for (int i = 0; i < 3; ++i) aSplit[i] = 1.0 - std::exp(-2 * kPi * p.split_hz[i] / sr);
         aEnergy = onePole(4.0, sr); aDrive = onePole(15.0, sr);
-        for (int k = 0; k < kBands; ++k) {
-            rel[k] = 1.0 - onePole(p.release_ms[k], sr);
-            holdN[k] = (int)std::lround(p.hold_ms[k] * 0.001 * sr);
-        }
-        charge = onePole(p.platform_charge_ms, sr); relP = 1.0 - onePole(p.platform_release_ms, sr);
-        holdPN = (int)std::lround(p.platform_hold_ms * 0.001 * sr);
         const int l1 = (int)std::lround(p.look1_ms * 0.001 * sr), 
                   l3 = (int)std::lround(p.look3_ms * 0.001 * sr), half = kPhaseTaps / 2;
         os.prepare(sr);
@@ -162,7 +176,20 @@ public:
         latencySamples = half + l1 + 2 * half + half + l3;
         trimDelay.prepare(latencySamples);
         for (int k = 0; k < kBands; ++k) { e[k] = 0; w[k] = 0; }
-        for (auto& h : half2) { h = Half(); h.ahead.prepare(l1 + 1); h.smooth.prepare(l1); }
+        look1N = l1;
+        for (int a = 0; a < kAlgorithms; ++a) {
+            Timing t = a ? p.algo[a - 1] : Timing{}; Speed& v = speed[a];
+            if (!a) { for (int k = 0; k < kBands; ++k) { t.hold_ms[k] = p.hold_ms[k]; t.release_ms[k] = p.release_ms[k]; }
+                t.platform_charge_ms = p.platform_charge_ms; t.platform_release_ms = p.platform_release_ms; t.platform_hold_ms = p.platform_hold_ms; t.attack_ms = p.look1_ms; t.adapt = 0; t.depth = 1; }
+            for (int k = 0; k < kBands; ++k) { v.fall[k] = onePole(t.release_ms[k], sr); v.rel[k] = 1.0 - v.fall[k]; v.holdN[k] = (int)std::lround(t.hold_ms[k] * 0.001 * sr); }
+            v.charge = onePole(t.platform_charge_ms, sr); v.relP = 1.0 - onePole(t.platform_release_ms, sr); v.holdPN = (int)std::lround(t.platform_hold_ms * 0.001 * sr);
+            v.ramp = std::min(l1, (int)std::lround(t.attack_ms * 0.001 * sr)); v.adapt = t.adapt; v.depth = t.depth;
+        }
+        shakeFall = 1.0 - onePole(120.0, sr); againN = (int)std::lround(0.06 * sr); fadeStep = 1.0 / (0.03 * sr);
+        algo = algoNow = algoOld = algoTarget; slot = 0; warm = 0; fade = 0;
+        // Reserva o maior tamanho dos dois motores: trocar de algoritmo tocando nao aloca.
+        for (auto& e2 : engine) for (auto& h : e2) { h = Half(); h.size(l1, l1); h.size(l1, 1); }
+        for (auto& e2 : engine) for (auto& h : e2) h.size(l1, speed[algo].ramp);
         aDc = 1.0 - std::exp(-2 * kPi * p.dc_hz / sr);
         bendNorm = 1.0 / (std::sqrt(1 + p.overlap * p.overlap) - p.overlap);
         aMode = onePole(30.0, sr); mode = modeTarget; ironMix = ironTarget;
@@ -171,6 +198,7 @@ public:
     }
     int latency() const { return latencySamples; }
     void setAsymmetric(bool on) { modeTarget = on ? 1.0 : 0.0; }
+    void setAlgorithm(int a) { algoTarget = std::clamp(a, 0, kAlgorithms - 1); }
     void setIron(bool on, bool clean) { ironTarget = on ? 1.0 : 0.0; for (auto& c : ch) c.iron.setClean(clean); }
     double freshPower(int c) const { return ironMix > 0 ? ch[c].fresh.power() : 0.0; }
     // Ganho final, em dB. Se passar do espaco aberto pelo threshold, o limiter aperta mais: o teto nunca sobe.
@@ -184,6 +212,13 @@ public:
 #endif
         if (gainNow < 0) { gainNow = driveTarget; threshNow = threshTarget; }
         const double inv = 1.0 / ceil_;
+        if (algoTarget != algo && warm == 0 && fade == 0) { // o motor novo enche a memoria antes de entrar em cena
+            algo = algoTarget; slot ^= 1; warm = 2 * look1N + 64;
+            for (int h = 0; h < 2; ++h) { Half& a = engine[slot][h]; const Half& b = engine[slot ^ 1][h];
+                for (int k = 0; k < kBands; ++k) { a.s[k] = b.s[k]; a.hold[k] = b.hold[k]; } a.P = b.P; a.holdP = b.holdP; a.shake = 0; a.since = 1 << 30;
+                a.size(look1N, speed[algo].ramp); }
+            algoOld = algoNow; algoNow = algo;
+        }
         for (int i = 0; i < n; ++i) {
             gainNow += aDrive * (driveTarget - gainNow);
             if (std::fabs(gainNow - driveTarget) < 1e-9) gainNow = driveTarget;
@@ -218,7 +253,10 @@ private:
 
     // Uma memoria de ganho completa por semiciclo. No modo simetrico as duas veem o mesmo
     // pico e dao o mesmo numero, e a parte assimetrica some por completo.
-    struct Half { double s[kBands] = {0, 0, 0, 0}, P = 0; int hold[kBands] = {0, 0, 0, 0}, holdP = 0; SlidingMax ahead; Smoother smooth; };
+    struct Half { double s[kBands] = {0, 0, 0, 0}, P = 0; int hold[kBands] = {0, 0, 0, 0}, holdP = 0, since = 1 << 30; double shake = 0;
+        Delay late; SlidingMax ahead; Smoother smooth;
+        void size(int look, int ramp) { late.prepare(look - ramp); ahead.prepare(ramp + 1); smooth.prepare(ramp); } };
+    struct Speed { double rel[kBands], fall[kBands], charge, relP, adapt, depth; int holdN[kBands], holdPN, ramp; };
 
     // Etapa 1: quanto reduzir (dB) e com que velocidade soltar, para cada semiciclo.
     void gainComputer(const double* x, double* g) {
@@ -243,16 +281,27 @@ private:
         const double both = std::max(pos, neg);
         const double need[2] = {pos + (1 - mode) * (both - pos), neg + (1 - mode) * (both - neg)};
         traceGain = 0;
-        double red[2] = {halfGain(half2[0], need[0]), halfGain(half2[1], need[1])};
+        double d[2]; engineGain(engine[slot], speed[algo], need, d);
+        if (warm > 0 || fade > 0) { // troca de algoritmo: mistura em dB, entao os picos continuam cobertos
+            double old[2]; engineGain(engine[slot ^ 1], speed[algoOld], need, old);
+            if (warm > 0) { if (--warm == 0) fade = 1; } 
+            const double m = warm > 0 ? 1.0 : fade; for (int h = 0; h < 2; ++h) d[h] += m * (old[h] - d[h]);
+            if (warm == 0) fade = std::max(0.0, fade - fadeStep);
+        }
+        for (int h = 0; h < 2; ++h) g[h] = std::pow(10.0, -d[h] / 20.0);
+        meterGain = std::max(meterGain, traceGain);
+    }
+
+    void engineGain(Half* eng, const Speed& v, const double* need, double* d2) {
+        double red[2] = {halfGain(eng[0], v, need[0]), halfGain(eng[1], v, need[1])};
         // Diferenca de ate 0,1 dB e ruido da medida: iguala, para um sinal simetrico ficar simetrico.
         const double floor_ = std::max(red[0], red[1]) - 0.1;
         for (int h = 0; h < 2; ++h) {
             const double d = std::max(red[0], red[1]) - red[h];
             red[h] = red[h] >= floor_ ? red[h] + d : red[h] + 0.1;
             meterHalf[h] = std::max(meterHalf[h], red[h] > 0.1 ? red[h] : 0.0);
-            g[h] = std::pow(10.0, -half2[h].smooth.process(red[h]) / 20.0);
+            d2[h] = eng[h].smooth.process(red[h]);
         }
-        meterGain = std::max(meterGain, traceGain);
     }
 
     // Pico entre amostras (4x) de cada semiciclo, 16 amostras depois da entrada.
@@ -263,27 +312,35 @@ private:
         if (hot > 0) { --hot; for (int ph = 0; ph < kOS; ++ph) { const double v = dot(os.up[ph].data(), h.data(), kPhaseTaps + 1); hi = std::max(hi, v); lo = std::max(lo, -v); } }
     }
 
-    double halfGain(Half& h, double pk) {
+    double halfGain(Half& h, const Speed& v, double pk) {
         // O maximo da janela segura a reducao ate o pico passar; a suavizacao, do mesmo tamanho,
         // chega inteira no pico. Assim nada passa do teto e nao e preciso clipper.
-        const double req = h.ahead.process(pk > kTarget ? 20.0 * std::log10(pk / kTarget) : 0.0);
-        double total = h.P; for (double v : h.s) total += v;
+        const double req = h.ahead.process(h.late.push(pk > kTarget ? 20.0 * std::log10(pk / kTarget) : 0.0));
+        double total = h.P; for (double q : h.s) total += q;
         // So o que FALTA e distribuido entre as faixas: a soma nunca passa do necessario.
         const double miss = std::max(0.0, req - total); meterPeak = std::max(meterPeak, miss);
         const bool sustaining = req > 0 && req >= total - 0.1;
-        if (sustaining) h.holdP = holdPN;
+        if (sustaining) h.holdP = v.holdPN;
+        // Tremor: o ganho soltou e teve de voltar logo em seguida. Isso modula o som e cria intermodulacao.
+        // Um pico isolado nao conta; picos repetidos somam, e o release freia ate o tremor parar.
+        double slow = 1.0;
+        if (v.adapt > 0) {
+            h.shake *= shakeFall; if (h.since < againN) h.shake += miss;
+            if (sustaining) h.since = 0; else if (h.since < 1 << 29) ++h.since;
+            slow = 1.0 / (1.0 + std::min(14.0, v.adapt * std::max(0.0, h.shake - p.shakeFloor)));
+        }
         for (int k = 0; k < kBands; ++k) {
             double& s = h.s[k];
             s += w[k] * miss;
-            if (sustaining && w[k] > 0.05) h.hold[k] = holdN[k];
+            if (sustaining && w[k] > 0.05) h.hold[k] = v.holdN[k];
             // enquanto o grave segura o pico, nenhuma faixa solta dentro do ciclo dele
-            if (h.hold[k] > 0) --h.hold[k]; else if (!(h.holdP > 0 && w[0] > 0.5)) s *= rel[k];
-            const double mv = s * charge; s -= mv; h.P += mv;
+            if (h.hold[k] > 0) --h.hold[k]; else if (!(h.holdP > 0 && w[0] > 0.5)) s *= v.adapt > 0 ? 1.0 - v.fall[k] * slow : v.rel[k];
+            if (v.depth >= 1.0 || h.P < v.depth * total) { const double mv = s * v.charge; s -= mv; h.P += mv; }
             if (s < 1e-7) s = 0;
         }
-        if (h.holdP > 0) --h.holdP; else h.P *= relP;
+        if (h.holdP > 0) --h.holdP; else h.P *= v.relP;
         if (h.P < 1e-7) h.P = 0;
-        total = h.P; for (double v : h.s) total += v;
+        total = h.P; for (double q : h.s) total += q;
         traceGain = std::max(traceGain, total);
         return total;
     }
@@ -344,10 +401,11 @@ private:
     static constexpr double kTarget = 0.986; // o ganho principal mira logo abaixo, e a seguranca fica parada
 
     double sr = 48000, ceil_ = 1, driveTarget = 1, gainNow = -1, threshTarget = 1, threshNow = 1; Delay trimDelay;
-    double aSplit[3]{}, aEnergy = 0, aDrive = 0, rel[kBands]{}, charge = 0, relP = 1, l3Rel[2]{};
-    int holdN[kBands]{}, holdPN = 0, flushN = 0, latencySamples = 0;
+    double aSplit[3]{}, aEnergy = 0, aDrive = 0, l3Rel[2]{};
+    int flushN = 0, latencySamples = 0;
     double e[kBands]{}, w[kBands]{}, aDc = 0, bendNorm = 1, aMode = 0, mode = 0, modeTarget = 0, ironMix = 0, ironTarget = 0;
-    Half half2[2];
+    Speed speed[kAlgorithms]{}; Half engine[2][2]; // dois motores, so para trocar de algoritmo sem estalo
+    int algo = 0, algoTarget = 0, algoNow = 0, algoOld = 0, slot = 0, warm = 0, look1N = 0, againN = 0; double fade = 0, fadeStep = 0, shakeFall = 0;
     OsCoefs os; Channel ch[2];
 };
 } // namespace radiolim

@@ -20,7 +20,7 @@ public:
     static constexpr float rowX[kRows * 3] = {48, 64, 54,  48, 64, 54,  650, 22, 0,  650, 22, 0,  822, 22, 18,  822, 22, 18}; // x, segmentos, primeiro vermelho
     static int count(int row) { return (int)rowX[row * 3 + 1]; }
     static bool isRed(int row, int seg) { return seg >= (int)rowX[row * 3 + 2]; }
-    struct State { float seg[kRows][kSegs] = {}, digit[63] = {}, fader = 104, bypass = 0, thresh = 440, bite = 0, type = 1, peak = 0, asym = 0, satOn = 0, iron = 0, sat = 0, time = 0; };
+    struct State { float seg[kRows][kSegs] = {}, digit[63] = {}, fader = 104, bypass = 0, thresh = 440, bite = 0, type = 1, peak = 0, asym = 0, algo[4] = {1, 0, 0, 0}, satOn = 0, iron = 0, sat = 0, time = 0; };
 
     // Devolve false se o driver nao tem shaders; quem chama desenha a versao simples.
     bool draw(const State& s, uint w, uint h, float ox, float oy, float k) {
@@ -35,7 +35,7 @@ public:
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kWidth, kRows * kScales, GL_RGBA, GL_UNSIGNED_SHORT, pixels.data());
         gl.Uniform1i(u[0], 0); gl.Uniform4f(u[1], ox, h - oy, k, s.iron); gl.Uniform4f(u[2], s.fader, s.bypass, 0, 0);
         gl.Uniform4f(u[3], s.asym, s.peak, s.sat, s.time); gl.Uniform1fv(u[4], 63, s.digit);
-        gl.Uniform4f(u[7], s.type, s.bite, 0.30f + 0.70f * s.satOn, s.thresh);
+        gl.Uniform4f(u[9], s.algo[0], s.algo[1], s.algo[2], s.algo[3]); gl.Uniform4f(u[7], s.type, s.bite, 0.30f + 0.70f * s.satOn, s.thresh);
         gl.Uniform1fv(u[5], kRows, rowY); gl.Uniform1fv(u[6], kRows, rowH); gl.Uniform3fv(u[8], kRows, rowX);
         (void)w;
         glBegin(GL_TRIANGLES); glVertex2f(-1, -1); glVertex2f(3, -1); glVertex2f(-1, 3); glEnd();
@@ -76,8 +76,8 @@ private:
         if (!v || !f) return false;
         prog = gl.CreateProgram(); gl.AttachShader(prog, v); gl.AttachShader(prog, f); gl.LinkProgram(prog);
         GLint good = 0; gl.GetProgramiv(prog, GL_LINK_STATUS, &good); if (!good) return false;
-        static const char* const names[9] = {"prof", "view", "fader", "lamps", "digits", "rowsY", "rowsH", "extra", "rowsX"};
-        for (int i = 0; i < 9; ++i) u[i] = gl.GetUniformLocation(prog, names[i]);
+        static const char* const names[10] = {"prof", "view", "fader", "lamps", "digits", "rowsY", "rowsH", "extra", "rowsX", "algos"};
+        for (int i = 0; i < 10; ++i) u[i] = gl.GetUniformLocation(prog, names[i]);
         pixels.assign(kWidth * kRows * kScales * 4, 0);
         glGenTextures(1, &tex); glBindTexture(GL_TEXTURE_2D, tex);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -108,7 +108,7 @@ private:
             for (int x = 0; x < kWidth; ++x) for (int c = 0; c < 2; ++c) o[x * 4 + c] = (uint16_t)(std::min(acc[c][x] * 0.25f, 1.f) * 65535.f);
         }
     }
-    bool tried = false, ok = false; GLuint prog = 0, tex = 0; GLint u[9] = {};
+    bool tried = false, ok = false; GLuint prog = 0, tex = 0; GLint u[10] = {};
     static constexpr int kSub = 16; int reach[kScales] = {};
     std::vector<uint16_t> pixels; std::vector<float> kernel[kScales];
 };

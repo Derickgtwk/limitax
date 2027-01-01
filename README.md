@@ -1,4 +1,4 @@
-# Portadora 0.23
+# Portadora 0.24
 
 Limiter de rádio em banda larga, com Threshold (0 a -24 dB), Gain (0 a 24 dB) e teto fixo em -1 dBTP.
 O áudio nunca é dividido em bandas: há um só ganho para todo o espectro.
@@ -126,6 +126,24 @@ Fontes: manual do RCA BA-2A; fórum GroupDIY sobre o BA-2A (o transformador satu
 
 A 0.17 trocou os tempos para ficar mais transparente. Com o mesmo volume final, em quatro músicas, a sujeira por movimento rápido do ganho caiu cerca de 1 dB, e a oscilação lenta (bombeamento), cerca de 10%. Depois de um pico isolado de 5 ms, o ganho volta a menos de 1 dB em 0,11 s; na 0.16 levava 1,3 s.
 
+### Algoritmos
+
+O seletor muda só o comportamento dinâmico do ganho. A latência e o teto são os mesmos nos quatro.
+
+| algoritmo | entrada da redução | release (grave a agudo) | reserva lenta (plataforma) |
+|---|---|---|---|
+| Clínico | 12 ms | 77 a 12 ms | enche em 0,8 s, solta em 1,5 s |
+| Adaptativo | 12 ms | 22 a 3,5 ms, freado quando o ganho treme | enche em 0,8 s, solta em 0,9 s |
+| Rádio | 4 ms | 40 a 5 ms | até metade da redução; enche em 0,18 s, solta em 4 s |
+| Vintage | 2 ms | 330 a 60 ms | enche em 1,2 s, solta em 2,5 s |
+
+- **Clínico** é o limiter da versão 0.23, sem mudança.
+- **Adaptativo** segue a ideia que o manual do Omnia.11 descreve para o G-Force (soltar o mais rápido possível sem intermodulação incômoda). O método é próprio: soma quantos dB o ganho soltou e teve de retomar em menos de 60 ms, e acima de 2 dB o release fica até 15 vezes mais lento. Um pico isolado não conta.
+- **Rádio** usa a plataforma de dois declives dos manuais da Inovonics e a rampa de ~4 ms da patente US 5,737,434. Os demais tempos são escolha de projeto.
+- **Vintage** segue a ideia do Volumax (grave lento, agudo rápido). Não é uma emulação dele.
+
+A troca roda dois ganhos em paralelo por um instante e faz uma transição de 30 ms.
+
 ### Modo assimétrico
 
 Cada semiciclo tem detector, quatro memórias, plataforma e segurança de pico próprios, sem ligação entre eles. Os dois canais continuam ligados no ganho principal, para não mexer na imagem estéreo.
@@ -179,6 +197,7 @@ Latência em 48 kHz: 744 amostras (15,5 ms), informada ao host.
     python3 test/meter.py                # medidor THD+IMD contra FFT
     python3 test/threshold.py            # threshold e ganho
     python3 test/bypass.py               # bypass idêntico à entrada
+    python3 test/algo.py                 # algoritmos: teto, blocos e troca sem estalo
     python3 test/host.py bin/Portadora.vst3   # plugin pronto contra o núcleo (pedalboard)
     python3 test/crackle.py              # estalos em 808, bumbo, órgão e piano elétrico
     python3 test/crackle_music.py pasta/ 3    # estalos em música, no mesmo volume
